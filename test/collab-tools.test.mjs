@@ -343,6 +343,11 @@ test('createToolGuard returns synchronous decisions in priority order', async ()
   assert.equal(guard({ name: 'write', args: { file_path: 'src/free.js' } }), undefined);
   assert.equal(guard({ name: 'write', args: {} }), undefined);
   assert.equal(ticketApi.calls.findFileLock.at(-1).p, 'src/free.js');
+
+  // Production exec.arguments field & shell blocking under blockWrites
+  runtime.blockWrites = true; runtime.terminateRun = false;
+  assert.equal(typeof guard({ name: 'bash', arguments: { command: 'echo hi > a.txt' } }), 'string');
+  assert.equal(typeof guard({ name: 'pwsh', arguments: { command: 'Set-Content a.txt x' } }), 'string');
 });
 
 test('createToolGuard without resolveMemberName falls back to bot id', () => {
@@ -385,3 +390,4 @@ test('toolStateBlock summarizes open tickets, mine, reminder and stays under 600
   const block3 = toolStateBlock(noMineApi, members[0], members, '/p');
   assert.ok(block3.length <= 600, `large length=${block3.length}`);
 });
+

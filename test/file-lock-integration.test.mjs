@@ -56,4 +56,9 @@ test('File lock blocks non-owner writes via registered guard and manual kanban d
   store.updateTask(room.id, card.id, { status: 'done' });
   const afterCloseDenial = guardsBySession[1].guards.map((fn) => fn({ name: 'write', definition: { name: 'write' }, args: { file_path: path.join(projectDir, 'src', 'app.js') } })).find(Boolean);
   assert.equal(afterCloseDenial, undefined, 'After kanban done, file lock released and Bob can edit');
+
+  // Re-lock and verify PRODUCTION shape `exec.arguments` (not exec.args) also blocks, including PTC path key
+  api.create({ fromBotId: b.id, toBotId: a.id, kind: 'task', instruction: '写 app2', files: ['src/app.js'] });
+  const prodDenial = guardsBySession[1].guards.map((fn) => fn({ name: 'edit', definition: { name: 'edit' }, arguments: { file_path: path.join(projectDir, 'src', 'app.js') } })).find(Boolean);
+  assert.ok(prodDenial && prodDenial.includes('AliceBot'), 'Production exec.arguments is read by guard for file lock');
 });
