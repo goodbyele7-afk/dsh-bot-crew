@@ -1,0 +1,63 @@
+{
+  "name": "dsh-bot-crew",
+  "version": "1.0.0",
+  "description": "Multi-model Bot group chat for DeepSeek Harness: bots on different LLM providers discuss and build in a shared project workspace with @ mentions, approvals, task board, and background jobs.",
+  "license": "MIT",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "multi-agent",
+    "group-chat",
+    "multi-model",
+    "bot"
+  ],
+  "author": "goodbyele7-afk",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/goodbyele7-afk/dsh-bot-crew.git"
+  },
+  "homepage": "https://github.com/goodbyele7-afk/dsh-bot-crew#readme",
+  "bugs": {
+    "url": "https://github.com/goodbyele7-afk/dsh-bot-crew/issues"
+  },
+  "type": "module",
+  "icon": "./icon.svg",
+  "engines": {
+    "dsh": ">=0.3.0-rc.5"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib",
+    "assets",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "README.md",
+    "LICENSE",
+    "screenshots.json"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-layout"
+      ]
+    }
+  }
+}

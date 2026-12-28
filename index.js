@@ -1,0 +1,60 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { CrewStore, DEFAULT_DATA_DIR, DEFAULT_WORK_ROOT } from './lib/store.js';
+import { CrewEngine } from './lib/engine.js';
+import { createHttpHandlers, ROUTE_PREFIX } from './lib/http.js';
+
+export const name = 'bot-crew';
+// Cordis Service proxy requires explicit inject declaration for property access (ctx.agents).
+export const inject = ['webServer', 'agents', 'approval'];
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+
+export function apply(ctx, config = {}) {
+  const store = new CrewStore({ dataDir: config?.dataDir, workRoot: config?.workRoot });
+  const engine = new CrewEngine({ ctx, store, dataDir: store.dataDir });
+  engine.init();
+  ctx.effect(() => () => engine.dispose(), 'bot-crew: dispose engines & agents');
+
+  const iconDir = path.join(HERE, 'assets', 'icons');
+  const h = createHttpHandlers({ store, engine, iconDir, jobs: ctx.get('jobs') });
+  ctx.effect(() => () => h.closeAllStreams(), 'bot-crew: close SSE on unload');
+
+  const routes = [
+    ['snapshot', 'GET', 'snapshot'],
+    ['sync', 'POST', 'sync'],
+    ['models', 'GET', 'models'],
+    ['events', 'GET', 'events'],
+    ['bot', 'POST', 'createBot'],
+    ['bot-update', 'POST', 'updateBot'],
+    ['bot-delete', 'POST', 'deleteBot'],
+    ['group', 'POST', 'createGroup'],
+    ['group-update', 'POST', 'updateGroup'],
+    ['group-delete', 'POST', 'deleteGroup'],
+    ['direct', 'POST', 'openDirect'],
+    ['reset-models', 'POST', 'resetModels'],
+    ['send', 'POST', 'sendMessage'],
+    ['stop', 'POST', 'stopRoom'],
+    ['approval', 'POST', 'answerApproval'],
+    ['task-add', 'POST', 'taskAdd'],
+    ['task-update', 'POST', 'taskUpdate'],
+    ['export-md', 'POST', 'exportMarkdown'],
+    ['jobs', 'GET', 'jobsList'],
+    ['jobs-kill', 'POST', 'jobsKill'],
+    ['queue-prioritize', 'POST', 'queuePrioritize'],
+  ];
+  for (const [slug, , handlerName] of routes) {
+    ctx.effect(() => ctx.webServer.register({
+      kind: 'exact',
+      auth: 'required',
+      path: `${ROUTE_PREFIX}/${slug}`,
+      handler: h[handlerName],
+    }), `bot-crew: ${slug}`);
+  }
+  ctx.effect(() => ctx.webServer.register({
+    kind: 'prefix',
+    auth: 'required',
+    path: `${ROUTE_PREFIX}/icon`,
+    handler: h.icon,
+  }), 'bot-crew: icon prefix');
+}

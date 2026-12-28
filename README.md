@@ -1,0 +1,177 @@
+# dsh-bot-crew (Bot 群聊工作台)
+
+A multi-model Bot group-chat workbench for [DeepSeek Harness (DSH)](https://github.com/deepseek-ai/deepseek-harness).
+
+Create Bots backed by different LLM providers configured in your DSH profile, talk to them one-on-one, or gather them in a shared group room where they discuss together, hand off work via `@mentions`, edit files in a shared project folder, and run tools with in-panel approval cards.
+
+> **English** · [简体中文说明](#-简体中文说明)
+
+![Bot Crew group chat](assets/screenshots/group-chat.png)
+
+---
+
+## What it is
+
+DeepSeek Harness normally runs one conversation with one model at a time. **Bot Crew adds a second kind of space — a group chat for multiple models working together.**
+
+Each Bot is a real DSH Agent session (not a fake single-shot prompt):
+- It keeps its own conversation history and memory.
+- You can bind it to **any model provider configured in DSH** (for example OpenAI Codex, Google, Kimi, Qwen, WorkBuddy, etc.), and change its model later **without losing its memory**.
+- It uses the `ptc` (or `cordis`) agent preset, so it has real tools (`read`, `write`, `edit`, shell, etc.) inside its working directory.
+- It knows **who it is, which group it is in, and who its teammates are** — the teammate roster is injected live into its system prompt on every turn.
+
+## Core Features
+
+| Feature | What it does |
+|---|---|
+| **Per-Bot model selection** | Assign any model from DSH's model catalog per Bot. Switching models calls `model.select` on the live session, preserving context. |
+| **7 seeded brand personas** | First run seeds 7 personas: **Gemini, Grok, ChatGPT, Claude, DeepSeek, Kimi, Qwen** — with editable prompts and a one-click restore button. Create or delete custom Bots anytime. |
+| **Natural `@mention` handoffs** | Explicitly `@` specific Bots to talk to them directly. When nobody is `@`ed and a DeepSeek persona is in the group, DeepSeek speaks first and can `@` teammates to continue. Mentions fan out in bounded waves (concurrency 1–6, max turns 4–12 per group, configurable in group settings). |
+| **Team contract & anti-overwrite** | Every Bot receives a dynamic team prompt: group name, teammate roster, collaboration rules (coordinate rather than fight, stay in your role, **read a shared file before editing it**, use tools deliberately). |
+| **Shared project workspace** | Each group has a shared `projectDir`. Leave it empty to auto-create a folder per group, or point multiple groups at the same project directory. Absolute custom paths on any drive are supported. |
+| **In-chat approval cards** | File writes and shell commands follow DSH approval policy (`ask`); approval cards appear directly in the group stream with *Allow once* / *Reject*. |
+| **Reasoning & streaming UI** | Collapsible per-message reasoning box (click to expand into a large reader), live streaming draft bubbles, and a rounded pill composer that grows with input and shows **context tokens** and **speed (tok/s)** below it. |
+| **Visible message queue** | Sending a message while Bots are busy puts your bubble on screen immediately with a `排队中` badge. Click **立即插队** to bump it to the front and interrupt the current run. |
+| **Task board & file tracker** | Per-group task board (todo / doing / done) and a log of files written or edited by Bots. Export the full room transcript to Markdown inside the group project folder. |
+| **Background jobs pill** | Top-right `后台` capsule smoothly expands a compact drawer listing background jobs started by this group's Bots, with stop confirmation. |
+| **Clean sidebar layout** | Left sidebar folds away completely (`«` button and `☰ 群组` reopen button), Bot and Group sections fold individually, with a search box and drag-to-resize width (double-click the drag handle to reset). Remembers your last opened chat window. |
+| **Non-intrusive session storage** | Bot Agent sessions are tagged with `origin: 'side'` so they stay out of DSH's normal left-hand session list. |
+
+## Installation
+
+### Option A — Prebuilt tarball from GitHub Release (recommended)
+
+No build scripts run during installation:
+
+```bash
+dsh plugin --profile <your-profile> add "https://github.com/goodbyele7-afk/dsh-bot-crew/releases/latest/download/dsh-bot-crew.tgz"
+```
+
+### Option B — Directly from GitHub
+
+```bash
+dsh plugin --profile <your-profile> add "https://github.com/goodbyele7-afk/dsh-bot-crew"
+```
+
+After installing, **restart DSH** (or refresh the Web GUI). Look for the **Bot 群聊** icon in the far-left activity bar.
+
+## Quick Start
+
+1. Open the **Bot 群聊** panel from the left activity bar.
+2. Click **编辑** next to a Bot to choose a `provider` and `model` (use the dropdowns from your DSH model catalog).
+3. Click **群聊 → ＋** to create a group, pick members, and optionally set a shared `projectDir`.
+4. Send a message. Tip: start with an explicit `@DeepSeek` or `@Gemini` when you want a specific person to lead.
+
+![Bot editor](assets/screenshots/bot-editor.png)
+
+## Storage Paths & Configuration
+
+By default:
+- State file: `<home>/.dsh/bot-crew/state.json`
+- Default group workspace root: `<home>/dsh-workspaces/bot-crew`
+
+Both can be overridden in your profile's `cordis.patch.yml`:
+
+```yaml
+- id: bot-crew
+  config:
+    dataDir: 'D:\dsh-data\bot-crew'        # where bots/groups/messages state.json lives
+    workRoot: 'D:\dsh-workspaces\bot-crew' # parent folder for auto-created group project folders
+```
+
+Or via environment variables `BOT_CREW_DATA_DIR` and `BOT_CREW_WORK_ROOT`.
+
+**Deleting a group never deletes its project files on disk** — it only removes the group's chat record from Bot Crew.
+
+## Privacy, Security & Cost Guardrails
+
+- **Owner-only HTTP routes**: all `/__dsh_bot_crew/*` endpoints require `auth: 'required'` and check `principal.kind === 'owner'`. Non-owner requests are rejected.
+- **Tool approvals**: Bot sessions run with approval policy `ask`, so sensitive file/shell operations require your confirmation in the chat panel.
+- **DeepSeek official billing routes excluded**: to avoid accidentally spending your official DeepSeek account balance, the providers `deepseek-account`, `deepseek-official`, and `deepseek` are excluded from the model picker and runtime execution. DeepSeek models served by *other* providers configured in your profile work normally.
+
+## Credits & Trademarks
+
+- Brand SVG icons come from [`@lobehub/icons-static-svg`](https://github.com/lobehub/lobe-icons) (MIT).
+- Gemini, Grok, OpenAI/ChatGPT, Claude, DeepSeek, Kimi, and Qwen names and trademarks belong to their respective owners. Persona presets are provided for convenience only — **this project is an independent community plugin and is not affiliated with or endorsed by any model vendor.**
+
+## License
+
+[MIT](LICENSE)
+
+---
+
+## 🇨🇳 简体中文说明
+
+### 这是什么？
+
+平时 DSH 一次对话只能跟一个模型聊。**Bot Crew 给你多出一个「多模型群聊工作台」**：你可以创建多个 Bot，给每个 Bot 指定不同的模型渠道，然后把它们拉进同一个群，让它们像项目组一样讨论、互相 `@` 派活、在共享文件夹里一起写代码或整理资料。
+
+每个 Bot 背后都是一个真实的 DSH Agent 会话，拥有独立记忆和工具能力，不是一个简单的单次提示词模板。
+
+### 功能一览
+
+- **每个 Bot 单独选模型**：在「编辑」面板里自由挑选 DSH 已配置的供应商和模型；换模型只改当前会话模型绑定，**聊天记忆保留**。
+- **预置 7 位品牌人设**：首次打开自动预置 Gemini、Grok、ChatGPT、Claude、DeepSeek、Kimi、Qwen，人设可改、可一键恢复，也支持自建或删除 Bot。
+- **自然 `@` 接话**：你手动 `@` 谁就找谁；如果没人被 `@` 且群里有 DeepSeek，DeepSeek 会先用本人口吻回应，并在需要时自然 `@` 其他队友继续讨论。群设置里可调并发数（1–6）和最大轮数（4–12）。
+- **团队认知与防覆盖公约**：每个 Bot 的系统提示里实时注入「所在群名 + 队友花名册 + 协作公约」，要求它们先接住队友的话、不抢活，改共享文件前先读取最新内容，不盲目覆盖队友刚写的代码。
+- **共享工作目录**：每个群有共同的 `projectDir`。留空则按群自动创建独立子目录；也可以填一个自定义路径让多个群在同一个项目里干活。
+- **群里的审批卡**：Bot 执行命令或改文件时，审批卡直接出现在群聊消息流里，点「允许一次 / 拒绝」即可。
+- **思考小窗、流式草稿与速度指标**：思考过程有独立小窗（点击放大）；输入框是圆角胶囊样式、随输入自动增高，下方实时显示 `上下文 xx tok` 和 `速度 xx tok/s`。
+- **排队立即可见 + 插队**：运行中发消息会立刻出现在聊天区并标注「排队中」；点击「⚡ 立即插队」可打断当前生成、优先处理你的新消息。
+- **任务看板与文件追踪**：内置群任务看板和文件修改记录，支持把群聊记录导出为 Markdown（保存在该群项目目录下）。
+- **右上角后台任务胶囊**：点击平滑展开小抽屉，查看并停止本群 Bot 启动的后台任务。
+- **可折叠、可调宽的左侧栏**：整个侧栏可用 `«` 收起（收起后左上角出现 `☰ 群组` 展开按钮）；「我的 Bot」和「群聊」两个分组可单独折叠；带搜索框和拖拽调宽手柄（双击手柄恢复默认宽度）。重新打开面板会自动回到你上次看的群。
+
+### 安装方法
+
+**方式 A：通过 GitHub Release 预构建包安装（推荐，不跑构建脚本）**
+
+```bash
+dsh plugin --profile <你的profile名称> add "https://github.com/goodbyele7-afk/dsh-bot-crew/releases/latest/download/dsh-bot-crew.tgz"
+```
+
+**方式 B：直接从 GitHub 仓库安装**
+
+```bash
+dsh plugin --profile <你的profile名称> add "https://github.com/goodbyele7-afk/dsh-bot-crew"
+```
+
+安装后重启 DSH（或刷新网页），点左侧活动栏的 **Bot 群聊** 图标即可打开。
+
+### 快速上手
+
+1. 点左侧的 **Bot 群聊** 图标。
+2. 给想用的 Bot 点「编辑」，选好供应商和模型。
+3. 在「群聊」分组点 `＋` 新建群，勾选成员；需要共用项目目录就填一个文件夹路径（留空则自动建）。
+4. 在输入框里发消息。想指定谁带头，就输入 `@` 加上它的名字。
+
+### 存储位置与自定义配置
+
+默认路径：
+- 状态文件：`<用户目录>/.dsh/bot-crew/state.json`
+- 群默认工作根目录：`<用户目录>/dsh-workspaces/bot-crew`
+
+如果你希望放在 D 盘（或其他盘符），可以在 profile 的 `cordis.patch.yml` 中配置：
+
+```yaml
+- id: bot-crew
+  config:
+    dataDir: 'D:\dsh-data\bot-crew'
+    workRoot: 'D:\dsh-workspaces\bot-crew'
+```
+
+**删除群聊不会删除磁盘上的项目文件**，只会移除群聊记录和停止群内运行任务。
+
+### 安全与费用保护
+
+- **严格鉴权**：所有接口都要求 DSH 登录态且为 `owner` 身份才能调用。
+- **操作需审批**：Bot 会话审批策略设为 `ask`，高风险文件/命令操作会在聊天区征求你的同意。
+- **不花 DeepSeek 官方账号的钱**：插件会主动排除 `deepseek-account`、`deepseek-official`、`deepseek` 三个官方计费渠道，避免误扣官方账号额度；通过其它第三方渠道（如 WorkBuddy）提供的 DeepSeek 模型可以正常使用。
+
+### 商标说明
+
+Gemini、Grok、OpenAI/ChatGPT、Claude、DeepSeek、Kimi、Qwen 等名称与商标归各自公司所有；品牌图标来自 MIT 协议的 `@lobehub/icons-static-svg`。本项目为独立社区插件，与各模型厂商无官方关联。
+
+## License
+
+[MIT](LICENSE)
