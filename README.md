@@ -26,7 +26,7 @@ Each Bot is a real DSH Agent session (not a fake single-shot prompt):
 |---|---|
 | **Per-Bot model selection** | Assign models from DSH's model catalog per Bot (including DeepSeek official account routes by default). Switching models calls `model.select` on the live session, preserving context. Set `allowOfficialDeepSeek: false` in plugin config to block official DeepSeek wallet routes; auto-recommended models and background history summaries never auto-select official wallet routes. |
 | **7 seeded brand personas** | First run seeds 7 personas: **Gemini, Grok, ChatGPT, Claude, DeepSeek, Kimi, Qwen** — with editable prompts and a one-click restore button. Create or delete custom Bots anytime. |
-| **Natural `@mention` handoffs** | Explicitly `@` specific Bots to talk to them directly. When nobody is `@`ed and a DeepSeek persona is in the group, DeepSeek speaks first and can `@` teammates to continue. Mentions fan out in bounded waves (concurrency 1–6, max turns 4–12 per group, configurable in group settings). |
+| **Tool-driven task handoff & file locks** | Built-in `crew_handoff`, `crew_report_done`, `crew_ask`, and `crew_team_status` tools back multi-agent work. For simple questions the group lead answers directly; once it delegates via `crew_handoff`, a formal ticket is created, its current turn stops, and file locks prevent teammates from overwriting each other's assigned files. Members report completion (or auto-close at turn end) and the lead is woken automatically to verify and summarize. Explicit user `@mentions` still talk directly to the chosen Bots. |
 | **Team contract & anti-overwrite** | Every Bot receives a dynamic team prompt: group name, teammate roster, collaboration rules (coordinate rather than fight, stay in your role, **read a shared file before editing it**, use tools deliberately). |
 | **Shared project workspace** | Each group has a shared `projectDir`. Leave it empty to auto-create a folder per group, or point multiple groups at the same project directory. Absolute custom paths on any drive are supported. |
 | **In-chat approval cards** | File writes and shell commands follow DSH approval policy (`ask`); approval cards appear directly in the group stream with *Allow once* / *Reject*. |
@@ -119,7 +119,7 @@ Or via environment variables `BOT_CREW_DATA_DIR` and `BOT_CREW_WORK_ROOT`.
 
 - **每个 Bot 单独选模型**：在「编辑」面板里自由挑选 DSH 已配置的供应商和模型（默认也开放 `deepseek-account` 官方渠道，可自行选择使用）；换模型只改当前会话模型绑定，**聊天记忆保留**。在插件配置里写 `allowOfficialDeepSeek: false` 可禁用官方渠道；自动推荐模型与后台自动总结群历史仍不会自动选官方钱包渠道。
 - **预置 7 位品牌人设**：首次打开自动预置 Gemini、Grok、ChatGPT、Claude、DeepSeek、Kimi、Qwen，人设可改、可一键恢复，也支持自建或删除 Bot。
-- **自然 `@` 接话**：你手动 `@` 谁就找谁；如果没人被 `@` 且群里有 DeepSeek，DeepSeek 会先用本人口吻回应，并在需要时自然 `@` 其他队友继续讨论。群设置里可调并发数（1–6）和最大轮数（4–12）。
+- **底层工具派单与文件锁协作**：每个 Bot 都挂载了专属协作工具（`crew_handoff` 派单、`crew_report_done` 交差、`crew_ask` 咨询、`crew_team_status` 查工单）。简单闲聊由组长直接回答；一旦组长调 `crew_handoff` 派活，系统生成正式工单并锁定负责文件，**组长本轮强制停手**进入等待，成员完成后自动唤醒组长验收汇总。其他成员越界修改锁定文件会被底层工具守卫直接拦截；手动 `@` 某人时仍只由被点名的 Bot 回答。
 - **团队认知与防覆盖公约**：每个 Bot 的系统提示里实时注入「所在群名 + 队友花名册 + 协作公约」，要求它们先接住队友的话、不抢活，改共享文件前先读取最新内容，不盲目覆盖队友刚写的代码。
 - **共享工作目录**：每个群有共同的 `projectDir`。留空则按群自动创建独立子目录；也可以填一个自定义路径让多个群在同一个项目里干活。
 - **群里的审批卡**：Bot 执行命令或改文件时，审批卡直接出现在群聊消息流里，点「允许一次 / 拒绝」即可。
