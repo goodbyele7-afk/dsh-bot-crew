@@ -28,11 +28,9 @@ test('Three.js ESM browser module exists locally (zero new Function for CSP) and
   assert.ok(String(res.headers['content-type'] || '').includes('javascript'));
 });
 
-test('client.js uses real Three.js WebGL scene (THREE.WebGLRenderer, 3D boxes/spheres/capsules, shadows, orthographic/perspective camera) instead of 2D card grid', () => {
+test('client.js uses real Three.js WebGL scene (OfficeModels3D + WebGLRenderer + shadows) instead of 2D card grid', () => {
   assert.ok(src.includes('THREE.WebGLRenderer'), 'uses THREE.WebGLRenderer');
   assert.ok(src.includes('THREE.DirectionalLight') && src.includes('shadowMap'), 'real 3D lighting with shadows');
-  assert.ok(src.includes('THREE.MeshStandardMaterial') || src.includes('THREE.MeshLambertMaterial'), 'uses 3D PBR/Lambert materials');
-  assert.ok(src.includes('vendor/three.classic.js'), 'loads local three.classic.js script on demand');
+  assert.ok(src.includes('OfficeModels3D') && src.includes('vendor/office-models3d.js'), 'loads dedicated OfficeModels3D module on demand');
   assert.ok(src.includes('React NEVER renders children inside mountRef'), 'mountRef has zero React children to avoid removeChild reconcile crash');
-  assert.ok(!src.includes('bc-chibi-typing'), 'old 2D CSS chibi SVG removed from office view');
 });

@@ -39,6 +39,9 @@ Each Bot is a real DSH Agent session (not a fake single-shot prompt):
 | **Task board & file tracker** | Per-group task board (todo / doing / done) and a log of files written or edited by Bots. Export the full room transcript to Markdown inside the group project folder. |
 | **Background jobs pill** | Top-right `后台` capsule smoothly expands a compact drawer listing background jobs started by this group's Bots, with stop confirmation. |
 | **Clean sidebar layout** | Left sidebar folds away completely (`«` button and `☰ 群组` reopen button), Bot and Group sections fold individually, with a search box and drag-to-resize width (double-click the drag handle to reset). Remembers your last opened chat window. |
+| **3D Office Room (工作小屋)** | Switch the group header tab to **工作小屋** to view a real Three.js WebGL miniature office. Each teammate appears as a brand-styled chibi figurine at a rounded desk with a code/terminal monitor that reflects live work state, status badges, and 3D paper planes flying between bots on `@mention` handoffs. Supports drag-to-rotate, cursor-centered scroll-wheel zoom, pan, and zoom/reset buttons. |
+
+![3D Office Room](assets/screenshots/office-room-3d.png)
 | **Non-intrusive session storage** | Bot Agent sessions are tagged with `origin: 'side'` so they stay out of DSH's normal left-hand session list. |
 
 ## Installation
@@ -129,6 +132,7 @@ Or via environment variables `BOT_CREW_DATA_DIR` and `BOT_CREW_WORK_ROOT`.
 - **任务看板与文件追踪**：内置群任务看板和文件修改记录，支持把群聊记录导出为 Markdown（保存在该群项目目录下）。
 - **右上角后台任务胶囊**：点击平滑展开小抽屉，查看并停止本群 Bot 启动的后台任务。
 - **可折叠、可调宽的左侧栏**：整个侧栏可用 `«` 收起（收起后左上角出现 `☰ 群组` 展开按钮）；「我的 Bot」和「群聊」两个分组可单独折叠；带搜索框和拖拽调宽手柄（双击手柄恢复默认宽度）。重新打开面板会自动回到你上次看的群。
+- **3D 工作小屋（Three.js 实时 3D）**：群顶栏切到「工作小屋」即可进入一个微缩 3D 办公室。每位成员以专属品牌 Q 版手办形象坐在独立工位前，显示器实时渲染代码或终端画面并随真实工作动作敲键盘/转头，头顶名牌实时显示当前在读写哪个文件或执行什么命令；成员之间 `@` 接话时会有 3D 纸飞机在工位间飞行。支持滚轮指向缩放、左键旋转、右键/Shift 平移以及右下角 `＋ / － / 复位` 按钮。
 
 ### 安装方法
 
