@@ -2,7 +2,7 @@
 
 A multi-model Bot group-chat workbench for [DeepSeek Harness (DSH)](https://github.com/deepseek-ai/deepseek-harness).
 
-Create Bots backed by different LLM providers configured in your DSH profile, talk to them one-on-one, or gather them in a shared group room where they discuss together, hand off work via `@mentions`, edit files in a shared project folder, and run tools with in-panel approval cards.
+Create Bots for different models, talk to them one-on-one, or gather them in a shared group room where they discuss together, hand off work via `@mentions`, edit files in a shared project folder, and run tools with in-panel approval cards.
 
 > **English** · [简体中文说明](#-简体中文说明)
 
@@ -16,7 +16,7 @@ DeepSeek Harness normally runs one conversation with one model at a time. **Bot 
 
 Each Bot is a real DSH Agent session (not a fake single-shot prompt):
 - It keeps its own conversation history and memory.
-- You can bind it to **any model provider configured in DSH** (for example OpenAI Codex, Google, Kimi, Qwen, WorkBuddy, etc.), and change its model later **without losing its memory**.
+- You can choose models for each Bot (for example DeepSeek, GPT, Gemini, Claude, Grok, Kimi, or Qwen), and change a Bot's model later **without losing its memory**.
 - It uses the `ptc` (or `cordis`) agent preset, so it has real tools (`read`, `write`, `edit`, shell, etc.) inside its working directory.
 - It knows **who it is, which group it is in, and who its teammates are** — the teammate roster is injected live into its system prompt on every turn.
 
@@ -24,7 +24,7 @@ Each Bot is a real DSH Agent session (not a fake single-shot prompt):
 
 | Feature | What it does |
 |---|---|
-| **Per-Bot model selection** | Assign any model from DSH's model catalog per Bot. Switching models calls `model.select` on the live session, preserving context. |
+| **Per-Bot model selection** | Assign models from DSH's model catalog per Bot. Switching models calls `model.select` on the live session, preserving context. |
 | **7 seeded brand personas** | First run seeds 7 personas: **Gemini, Grok, ChatGPT, Claude, DeepSeek, Kimi, Qwen** — with editable prompts and a one-click restore button. Create or delete custom Bots anytime. |
 | **Natural `@mention` handoffs** | Explicitly `@` specific Bots to talk to them directly. When nobody is `@`ed and a DeepSeek persona is in the group, DeepSeek speaks first and can `@` teammates to continue. Mentions fan out in bounded waves (concurrency 1–6, max turns 4–12 per group, configurable in group settings). |
 | **Team contract & anti-overwrite** | Every Bot receives a dynamic team prompt: group name, teammate roster, collaboration rules (coordinate rather than fight, stay in your role, **read a shared file before editing it**, use tools deliberately). |
@@ -83,11 +83,10 @@ Or via environment variables `BOT_CREW_DATA_DIR` and `BOT_CREW_WORK_ROOT`.
 
 **Deleting a group never deletes its project files on disk** — it only removes the group's chat record from Bot Crew.
 
-## Privacy, Security & Cost Guardrails
+## Privacy & Security
 
 - **Owner-only HTTP routes**: all `/__dsh_bot_crew/*` endpoints require `auth: 'required'` and check `principal.kind === 'owner'`. Non-owner requests are rejected.
 - **Tool approvals**: Bot sessions run with approval policy `ask`, so sensitive file/shell operations require your confirmation in the chat panel.
-- **DeepSeek official billing routes excluded**: to avoid accidentally spending your official DeepSeek account balance, the providers `deepseek-account`, `deepseek-official`, and `deepseek` are excluded from the model picker and runtime execution. DeepSeek models served by *other* providers configured in your profile work normally.
 
 ## Credits & Trademarks
 
@@ -162,11 +161,10 @@ dsh plugin --profile <你的profile名称> add "https://github.com/goodbyele7-af
 
 **删除群聊不会删除磁盘上的项目文件**，只会移除群聊记录和停止群内运行任务。
 
-### 安全与费用保护
+### 安全说明
 
 - **严格鉴权**：所有接口都要求 DSH 登录态且为 `owner` 身份才能调用。
 - **操作需审批**：Bot 会话审批策略设为 `ask`，高风险文件/命令操作会在聊天区征求你的同意。
-- **不花 DeepSeek 官方账号的钱**：插件会主动排除 `deepseek-account`、`deepseek-official`、`deepseek` 三个官方计费渠道，避免误扣官方账号额度；通过其它第三方渠道（如 WorkBuddy）提供的 DeepSeek 模型可以正常使用。
 
 ### 商标说明
 
