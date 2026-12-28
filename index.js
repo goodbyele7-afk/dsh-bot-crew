@@ -35,6 +35,8 @@ export function apply(ctx, config = {}) {
     ['reset-models', 'POST', 'resetModels'],
     ['send', 'POST', 'sendMessage'],
     ['stop', 'POST', 'stopRoom'],
+    ['stop-bot', 'POST', 'stopBotHandler'],
+    ['retry-message', 'POST', 'retryMessageHandler'],
     ['approval', 'POST', 'answerApproval'],
     ['task-add', 'POST', 'taskAdd'],
     ['task-update', 'POST', 'taskUpdate'],

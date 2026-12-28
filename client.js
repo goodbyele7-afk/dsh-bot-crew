@@ -163,8 +163,21 @@ window.__ModuleLoader__.load({
 .bc-side-list { overflow-y: auto; padding: 2px 8px 8px; min-height: 0; }
 .bc-row { position: relative; display: flex; align-items: center; gap: 4px; padding: 3px 4px; border-radius: 9px; min-height: 44px; box-sizing: border-box; flex: none; transition: background 140ms ease; }
 .bc-row:hover { background: var(--dsw-alias-bg-layer-2); }
-.bc-row[data-active="true"] { background: color-mix(in srgb, var(--dsw-alias-brand-primary, #4d6bfe) 10%, var(--dsw-alias-bg-layer-1)); }
-.bc-row[data-active="true"]::before { content: ''; position: absolute; left: 0; top: 9px; bottom: 9px; width: 3px; border-radius: 2px; background: var(--dsw-alias-brand-primary, #4d6bfe); }
+.bc-row[data-active="true"] { background: var(--dsw-alias-bg-layer-2); }
+.bc-row-actions { display: inline-flex; align-items: center; gap: 2px; flex: none; opacity: 0; visibility: hidden; transition: opacity 140ms ease, visibility 0s linear 140ms; }
+.bc-msg .bc-msg-actions { opacity: 0; transition: opacity 140ms ease; }
+.bc-msg:hover .bc-msg-actions, .bc-msg:focus-within .bc-msg-actions { opacity: 1; }
+.bc-msg-act-btn { border: 1px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-secondary); border-radius: 6px; padding: 1px 7px; font-size: 10.5px; cursor: pointer; box-shadow: 0 1px 4px rgba(0,0,0,0.06); }
+.bc-msg-act-btn:hover { color: var(--dsw-alias-label-primary); border-color: var(--dsw-alias-border-l1); background: var(--dsw-alias-bg-layer-2); }
+.bc-forward-menu { position: absolute; top: 24px; right: 0; min-width: 120px; background: var(--dsw-alias-bg-layer-1); border: 1px solid var(--dsw-alias-border-l2); border-radius: 9px; box-shadow: 0 8px 24px rgba(0,0,0,0.14); padding: 4px; z-index: 50; display: flex; flex-direction: column; }
+.bc-forward-item { border: none; background: transparent; color: var(--dsw-alias-label-primary); text-align: left; font: inherit; font-size: 12px; padding: 5px 9px; border-radius: 6px; cursor: pointer; }
+.bc-forward-item:hover { background: var(--dsw-alias-bg-layer-2); }
+.bc-row:hover .bc-row-actions, .bc-row:focus-within .bc-row-actions { opacity: 1; visibility: visible; transition: opacity 140ms ease, visibility 0s; }
+.bc-row[data-active="true"] .bc-row-actions, .bc-row[data-active="true"]:hover .bc-row-actions { opacity: 0; }
+.bc-row[data-active="true"]:hover .bc-row-actions, .bc-row[data-active="true"]:focus-within .bc-row-actions { opacity: 1; visibility: visible; }
+.bc-seg-tabs { display: inline-flex; align-items: center; background: var(--dsw-alias-bg-layer-2); border: 1px solid var(--dsw-alias-border-l1); border-radius: 999px; padding: 2px; gap: 2px; flex: none; }
+.bc-seg-tab { border: none; background: transparent; color: var(--dsw-alias-label-secondary); border-radius: 999px; padding: 3px 12px; font-size: 12px; cursor: pointer; font: inherit; transition: background 140ms ease, color 140ms ease; }
+.bc-seg-tab[data-on="true"] { background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
 .bc-edit-btn { flex: none; border: 1px solid transparent; background: transparent; color: var(--dsw-alias-label-secondary); border-radius: 6px; padding: 2px 6px; font-size: 11px; cursor: pointer; line-height: 1.4; opacity: .78; transition: opacity 140ms ease, background 140ms ease; }
 .bc-edit-btn:hover { border-color: var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); opacity: 1; }
 .bc-reopen-btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); border-radius: 8px; padding: 5px 11px; font-size: 12px; font-weight: 500; cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,0.04); flex: none; }
@@ -176,12 +189,15 @@ window.__ModuleLoader__.load({
 .bc-main { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
 .bc-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 18px; border-bottom: 1px solid var(--dsw-alias-border-l1); background: var(--dsw-alias-bg-layer-1); flex: none; }
 .bc-stream { flex: 1; overflow-y: auto; padding: 16px 22px; display: flex; flex-direction: column; gap: 12px; }
-.bc-msg { display: flex; gap: 10px; align-items: flex-start; max-width: 88%; }
-.bc-msg[data-self="true"] { align-self: flex-end; flex-direction: row-reverse; max-width: 82%; }
+.bc-msg { display: flex; gap: 10px; align-items: flex-start; max-width: min(780px, 86%); }
+.bc-msg[data-self="true"] { align-self: flex-end; flex-direction: row-reverse; max-width: min(640px, 76%); }
+.bc-msg-body-col { display: flex; flex-direction: column; min-width: 0; flex: 1; gap: 6px; }
+.bc-msg-body-col .bc-bubble { align-self: flex-start; max-width: 100%; }
+.bc-file-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 500; padding: 1px 8px; margin: 0 2px; border-radius: 6px; background: var(--dsw-alias-bg-layer-2); border: 1px solid var(--dsw-alias-border-l2); color: var(--dsw-alias-label-primary); cursor: default; }
 .bc-avatar { width: 34px; height: 34px; border-radius: 10px; display: flex; align-items: center; justify-content: center; flex: none; background: var(--dsw-alias-bg-layer-1); border: 1px solid var(--dsw-alias-border-l1); overflow: hidden; position: relative; }
 .bc-avatar img { width: 24px; height: 24px; display: block; }
 .bc-bubble { background: var(--dsw-specific-bubble, var(--dsw-alias-bg-layer-2)); border: 1px solid var(--dsw-alias-border-l1); border-radius: 12px; padding: 8px 12px; min-width: 0; white-space: pre-wrap; word-break: break-word; line-height: 1.55; }
-.bc-msg[data-self="true"] .bc-bubble { background: color-mix(in srgb, var(--dsw-alias-brand-primary, #4d6bfe) 14%, var(--dsw-alias-bg-layer-1)); border-color: color-mix(in srgb, var(--dsw-alias-brand-primary, #4d6bfe) 32%, transparent); }
+.bc-msg[data-self="true"] .bc-bubble { background: var(--dsw-alias-bg-layer-2); border-color: var(--dsw-alias-border-l1); }
 .bc-name-row { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--dsw-alias-label-secondary); margin-bottom: 3px; }
 .bc-tool { align-self: flex-start; font-size: 11.5px; color: var(--dsw-alias-label-secondary); background: var(--dsw-alias-bg-layer-2); border-radius: 6px; padding: 3px 9px; border: 1px dashed var(--dsw-alias-border-l2); max-width: 85%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bc-approval { border: 1px solid var(--dsw-alias-state-warn-primary, #d97706); background: color-mix(in srgb, var(--dsw-alias-state-warn-primary, #d97706) 9%, var(--dsw-alias-bg-layer-1)); border-radius: 12px; padding: 10px 12px; max-width: 560px; width: 100%; }
@@ -203,7 +219,7 @@ window.__ModuleLoader__.load({
 .bc-textarea { width: 100%; box-sizing: border-box; min-height: 64px; max-height: 180px; resize: vertical; border-radius: 10px; border: 1px solid var(--dsw-alias-border-l2); background: var(--dsw-specific-input-major, var(--dsw-alias-bg-base)); color: var(--dsw-alias-label-primary); padding: 9px 11px; font: inherit; outline: none; }
 .bc-textarea:focus { border-color: var(--dsw-alias-brand-primary, #4d6bfe); }
 .bc-chip { border: 1px solid var(--dsw-alias-border-l1); background: var(--dsw-alias-bg-layer-1); border-radius: 999px; padding: 2px 9px; font-size: 11.5px; cursor: pointer; color: var(--dsw-alias-label-secondary); }
-.bc-chip[data-on="true"] { background: var(--dsw-alias-brand-primary, #4d6bfe); color: #fff; border-color: transparent; }
+.bc-chip[data-on="true"] { background: var(--dsw-alias-label-primary); color: var(--dsw-alias-bg-layer-1); border-color: var(--dsw-alias-label-primary); }
 .bc-modal-mask { position: fixed; inset: 0; z-index: 1000; background: rgba(0,0,0,0.36); display: flex; align-items: center; justify-content: center; }
 .bc-modal { width: 520px; max-width: calc(100vw - 32px); max-height: 86vh; overflow-y: auto; background: var(--dsw-alias-bg-layer-1); border: 1px solid var(--dsw-alias-border-l1); border-radius: 14px; box-shadow: var(--dsw-elevation-panel, 0 18px 48px rgba(0,0,0,0.22)); padding: 18px; display: flex; flex-direction: column; gap: 12px; }
 .bc-field { display: flex; flex-direction: column; gap: 5px; }
@@ -312,7 +328,7 @@ window.__ModuleLoader__.load({
     }
 
     const MessageBubble = memoFn(function MessageBubble(props) {
-      const { m, botBrand, botName, labels, iconUrl, onApproval, Portal } = props;
+      const { m, botBrand, botName, labels, iconUrl, onApproval, Portal, onRetry, onForward, forwardTargets, isHighlighted } = props;
       if (m.kind === 'system') {
         return h('div', { style: { textAlign: 'center', fontSize: 11.5, color: 'var(--dsw-alias-label-secondary)' } }, m.text);
       }
@@ -350,64 +366,92 @@ window.__ModuleLoader__.load({
       }
       const isUser = m.senderType === 'user';
       const tsLabel = fmtTime(m.ts);
-      return h('div', { className: 'bc-msg', 'data-self': isUser ? 'true' : 'false' },
-        h('button', {
-          type: 'button', className: 'bc-msg-copy', title: '复制这条消息',
-          onClick: () => copyTextSafe(m.text || ''),
-        }, '复制'),
+      return h('div', { className: 'bc-msg', 'data-self': isUser ? 'true' : 'false', 'data-msgid': m.id, style: isHighlighted ? { outline: '2px solid var(--dsw-alias-brand-primary, #4d6bfe)', outlineOffset: 3, borderRadius: 14 } : undefined },
+        h('div', { className: 'bc-msg-actions', style: { position: 'absolute', top: -12, right: isUser ? 8 : 8, display: 'inline-flex', gap: 4, zIndex: 6 } },
+          h('button', { type: 'button', className: 'bc-msg-act-btn', title: '复制这条消息', onClick: () => copyTextSafe(m.text || '') }, '复制'),
+          !isUser && onRetry && h('button', { type: 'button', className: 'bc-msg-act-btn', title: '让该 Bot 重新回答此条', onClick: (e) => { e.stopPropagation(); onRetry(m.id); } }, '重试'),
+          !isUser && onForward && h('div', { style: { position: 'relative' } },
+            h('button', {
+              type: 'button', className: 'bc-msg-act-btn', title: '把这条回复转给另一位成员看看',
+              onClick: (e) => { e.stopPropagation(); onForward(m.id, 'toggle'); },
+            }, '转给'),
+            props.forwardOpen && Array.isArray(forwardTargets) && forwardTargets.length > 0 && h('div', { className: 'bc-forward-menu', onClick: (e) => e.stopPropagation() },
+              forwardTargets.map((t) => h('button', {
+                key: t.id, type: 'button', className: 'bc-forward-item',
+                onClick: () => onForward(m.id, t),
+              }, `@ ${t.name}`)),
+            ),
+          ),
+        ),
         !isUser && h(BrandAvatar, { brand, name: m.senderName || botName, iconUrl }),
-        h('div', { className: 'bc-bubble', style: m.kind === 'error' ? { borderColor: 'var(--dsw-alias-state-error-primary, #dc2626)' } : undefined },
-          isUser && Array.isArray(m.attachmentNames) && m.attachmentNames.length > 0 && h('div', { style: { display: 'flex', gap: 5, flexWrap: 'wrap', marginBottom: 6 } },
-            m.attachmentNames.map((an, idx) => h('span', { key: idx, style: { fontSize: 11, background: 'rgba(255,255,255,0.7)', color: '#1e3a8a', borderRadius: 6, padding: '2px 7px' } }, `📎 ${an}`)),
-          ),
-          isUser && m.queued && h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, marginBottom: 5, fontSize: 11, color: 'var(--dsw-alias-state-warn-primary, #d97706)' } },
-            h('span', null, '⏳ 排队中（本轮结束后自动发送）'),
-            props.onPrioritize && h('button', {
-              type: 'button', onClick: () => props.onPrioritize(m.id),
-              style: { border: 'none', background: 'rgba(255,255,255,0.75)', color: '#1f2937', borderRadius: 5, padding: '1px 7px', fontSize: 11, cursor: 'pointer', fontWeight: 600 },
-            }, '⚡ 立即插队'),
-          ),
+        h('div', { className: 'bc-msg-body-col' },
           !isUser && m.reasoning && h(ReasoningBox, { text: m.reasoning, titleName: m.senderName || botName, Portal }),
-          !isUser && h('div', { className: 'bc-name-row' },
-            h('strong', { style: { color: 'var(--dsw-alias-label-primary)' } }, m.senderName || botName || 'Bot'),
-            (m.actualModel || m.model) && h('span', { style: m.actualModel && m.model && m.actualModel !== m.model ? { color: 'var(--dsw-alias-state-warn-primary, #d97706)' } : undefined },
-              m.actualModel && m.model && m.actualModel !== m.model ? `实际调用:${m.actualModel}（设定:${m.model}）` : m.actualModel || m.model),
-            tsLabel && h('span', { style: { opacity: .6, fontSize: 10.5, marginLeft: 'auto' } }, tsLabel),
+          h('div', { className: 'bc-bubble', style: m.kind === 'error' ? { borderColor: 'var(--dsw-alias-state-error-primary, #dc2626)' } : undefined },
+            isUser && Array.isArray(m.attachmentNames) && m.attachmentNames.length > 0 && h('div', { style: { display: 'flex', gap: 5, flexWrap: 'wrap', marginBottom: 6 } },
+              m.attachmentNames.map((an, idx) => h('span', { key: idx, style: { fontSize: 11, background: 'rgba(255,255,255,0.7)', color: '#1e3a8a', borderRadius: 6, padding: '2px 7px' } }, `附件：${an}`)),
+            ),
+            isUser && m.queued && h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, marginBottom: 5, fontSize: 11, color: 'var(--dsw-alias-state-warn-primary, #d97706)' } },
+              h('span', null, '排队中（本轮结束后自动发送）'),
+              props.onPrioritize && h('button', {
+                type: 'button', onClick: () => props.onPrioritize(m.id),
+                style: { border: 'none', background: 'rgba(255,255,255,0.8)', color: '#1f2937', borderRadius: 5, padding: '1px 7px', fontSize: 11, cursor: 'pointer', fontWeight: 600 },
+              }, '立即插队'),
+            ),
+            !isUser && h('div', { className: 'bc-name-row' },
+              h('strong', { style: { color: 'var(--dsw-alias-label-primary)' } }, m.senderName || botName || 'Bot'),
+              (m.durationMs || m.speedTps) ? h('span', {
+                className: 'bc-perf-badge',
+                title: '本轮回复耗时与生成速度（输出 tokens / 秒）',
+                style: { fontSize: 10.5, color: 'var(--dsw-alias-label-secondary)', opacity: .8, fontVariantNumeric: 'tabular-nums' },
+              }, [
+                m.durationMs ? `${(m.durationMs / 1000).toFixed(1)}s` : '',
+                m.durationMs && m.speedTps ? ' · ' : '',
+                m.speedTps ? `${Number(m.speedTps).toFixed(1)} tok/s` : '',
+              ].join('')) : null,
+              tsLabel && h('span', { style: { opacity: .55, fontSize: 10.5, marginLeft: 'auto' } }, tsLabel),
+            ),
+            isUser && tsLabel ? h('div', { style: { display: 'flex', alignItems: 'center', gap: 8 } },
+              h('div', { style: { whiteSpace: 'pre-wrap', wordBreak: 'break-word' } }, m.text),
+              h('span', { style: { fontSize: 10, opacity: .5, alignSelf: 'flex-end' } }, tsLabel),
+            ) : (isUser ? m.text : h(RichText, { text: m.text })),
           ),
-          isUser && tsLabel ? h('div', { style: { display: 'flex', alignItems: 'center', gap: 8 } },
-            h('div', { style: { whiteSpace: 'pre-wrap', wordBreak: 'break-word' } }, m.text),
-            h('span', { style: { fontSize: 10, opacity: .5, alignSelf: 'flex-end' } }, tsLabel),
-          ) : (isUser ? m.text : h(RichText, { text: m.text })),
         ),
       );
     });
 
     // Isolated live draft bubbles: when only reasoning is streaming, show ONLY the ReasoningBox (no duplicate empty bubble!)
-    const DraftBubbles = memoFn(function DraftBubbles({ drafts, botMeta, iconUrl, typingLabel, Portal }) {
+    const DraftBubbles = memoFn(function DraftBubbles({ drafts, botMeta, iconUrl, typingLabel, Portal, onStopBot }) {
+      const stopBtn = (botId) => onStopBot ? h('button', {
+        type: 'button', title: '只停止这位 Bot（其他 Bot 继续）', onClick: (e) => { e.stopPropagation(); onStopBot(botId); },
+        style: { fontSize: 10.5, padding: '1px 7px', borderRadius: 6, border: '1px solid var(--dsw-alias-border-l2)', background: 'var(--dsw-alias-bg-layer-1)', color: 'var(--dsw-alias-state-error-primary, #dc2626)', cursor: 'pointer' },
+      }, '停止') : null;
       return h(React.Fragment, null, (drafts || []).map((d) => {
         const b = (botMeta && botMeta[d.botId]) || {};
         const hasText = Boolean(d.text && d.text.trim());
-        // Only reasoning so far: render just the scrolling thinking window with avatar on the side — NO extra "正在思考…" text bubble
         if (!hasText && d.reasoning && d.reasoning.trim()) {
           return h('div', { key: `draft-${d.botId}`, className: 'bc-msg', 'data-draft': 'true' },
             h(BrandAvatar, { brand: b.brand || '', name: b.name || 'B', iconUrl }),
             h('div', { style: { flex: 1, maxWidth: '85%' } },
               h(ReasoningBox, { text: d.reasoning, titleName: b.name, live: true, Portal }),
+              h('div', { style: { marginTop: 4 } }, stopBtn(d.botId)),
             ),
           );
         }
         return h('div', { key: `draft-${d.botId}`, className: 'bc-msg', 'data-draft': 'true' },
           h(BrandAvatar, { brand: b.brand || '', name: b.name || 'B', iconUrl }),
-          h('div', { className: 'bc-bubble' },
+          h('div', { className: 'bc-msg-body-col' },
             d.reasoning && h(ReasoningBox, { text: d.reasoning, titleName: b.name, live: true, Portal }),
-            h('div', { className: 'bc-name-row' },
-              h('strong', { style: { color: 'var(--dsw-alias-label-primary)' } }, b.name || ''),
-              h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 5 } },
-                h('span', { className: 'bc-live-dot' }),
-                h('span', null, '回复中…'),
+            h('div', { className: 'bc-bubble' },
+              h('div', { className: 'bc-name-row' },
+                h('strong', { style: { color: 'var(--dsw-alias-label-primary)' } }, b.name || ''),
+                h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 5 } },
+                  h('span', { className: 'bc-live-dot' }),
+                  h('span', null, '正在发言…'),
+                ),
+                h('span', { style: { marginLeft: 'auto' } }, stopBtn(d.botId)),
               ),
+              d.text ? h(RichText, { text: d.text }) : '',
             ),
-            d.text ? h(RichText, { text: d.text }) : '',
           ),
         );
       }));
@@ -463,7 +507,7 @@ window.__ModuleLoader__.load({
     });
 
     // Memoized historical message list: consecutive tool rows folded automatically so chat stays clean
-    const HistoryMessageList = memoFn(function HistoryMessageList({ messages, botMeta, labels, iconUrl, onApproval, Portal, onPrioritize }) {
+    const HistoryMessageList = memoFn(function HistoryMessageList({ messages, botMeta, labels, iconUrl, onApproval, Portal, onPrioritize, onRetry, onForward, forwardTargets, forwardOpenId, activeHitId }) {
       const folded = useMemo(() => foldConsecutiveTools((messages || []).filter((m) => m.kind !== 'dispatch')), [messages]);
       return h(React.Fragment, null, folded.map((item) => {
         if (item._toolGroup) {
@@ -481,12 +525,17 @@ window.__ModuleLoader__.load({
           onApproval,
           Portal,
           onPrioritize,
+          onRetry: (m.kind === 'bot' || m.senderType === 'bot') ? onRetry : null,
+          onForward: (m.kind === 'bot' || m.senderType === 'bot') ? onForward : null,
+          forwardTargets,
+          forwardOpen: forwardOpenId === m.id,
+          isHighlighted: activeHitId === m.id,
         });
       }));
     });
 
     // Smart scroll container + drafts: auto-scroll ONLY when user is near bottom; floating "back to bottom" button otherwise.
-    function MessageStream({ activeRoom, botMeta, labels, iconUrl, onApproval, Portal, onPrioritize }) {
+    function MessageStream({ activeRoom, botMeta, labels, iconUrl, onApproval, Portal, onPrioritize, onStopBot, onRetry, onForward, forwardTargets, searchQuery, activeHitIndex }) {
       const scrollRef = useRef(null);
       const stickRef = useRef(true);
       const [showJump, setShowJump] = useState(false);
@@ -526,11 +575,37 @@ window.__ModuleLoader__.load({
         setShowJump(false);
       };
 
+      const [forwardOpenId, setForwardOpenId] = useState(null);
+      const q = String(searchQuery || '').trim().toLowerCase();
+      const hitIds = q ? msgs.filter((m) => (m.kind === 'bot' || m.kind === 'user' || m.kind === 'approval') && String(m.text || '').toLowerCase().includes(q)).map((m) => m.id) : [];
+      const activeHitId = hitIds.length ? hitIds[Math.min(hitIds.length - 1, Math.max(0, activeHitIndex || 0))] : null;
+
+      useEffect(() => {
+        if (!activeHitId) return;
+        stickRef.current = false; // don't yank user when viewing search hits
+        const el = scrollRef.current;
+        if (el && typeof el.querySelector === 'function') {
+          const target = el.querySelector(`[data-msgid="${activeHitId}"]`);
+          if (target && target.scrollIntoView) target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      }, [activeHitId]);
+
       return h('div', { className: 'bc-stream-wrap' },
         h('div', { className: 'bc-stream', ref: scrollRef, onScroll },
           msgs.length === 0 && drafts.length === 0 && h('div', { style: { margin: 'auto', maxWidth: 520, textAlign: 'center', color: 'var(--dsw-alias-label-secondary)', fontSize: 13, lineHeight: 1.8 } }, labels.emptyRoom),
-          h(HistoryMessageList, { messages: msgs, botMeta, labels, iconUrl, onApproval, Portal, onPrioritize }),
-          h(DraftBubbles, { drafts, botMeta, iconUrl, typingLabel: labels.typing, Portal }),
+          q && hitIds.length === 0 && h('div', { style: { textAlign: 'center', fontSize: 12, color: 'var(--dsw-alias-label-secondary)', padding: 8 } }, `没有找到包含「${searchQuery}」的消息`),
+          h(HistoryMessageList, {
+            messages: msgs, botMeta, labels, iconUrl, onApproval, Portal, onPrioritize,
+            onRetry: onRetry || (() => {}), onForward: (mid, target) => {
+              if (target === 'toggle') { setForwardOpenId((cur) => (cur === mid ? null : mid)); return; }
+              setForwardOpenId(null);
+              if (onForward) onForward(mid, target);
+            },
+            forwardTargets,
+            forwardOpenId,
+            activeHitId,
+          }),
+          h(DraftBubbles, { drafts, botMeta, iconUrl, typingLabel: labels.typing, Portal, onStopBot }),
         ),
         showJump && h('button', { type: 'button', className: 'bc-jump-bottom', onClick: jumpBottom },
           h('span', { className: 'bc-live-dot' }), h('span', null, '↓ 新消息 · 回到底部'),
@@ -616,8 +691,8 @@ window.__ModuleLoader__.load({
     function splitInlineTokens(text) {
       const s = String(text || '');
       const out = [];
-      // Tokenize inline code, bold (**...** / __...__), strikethrough (~~...~~) and [label](url)
-      const re = /(`[^`\n]+`)|(\*\*[^*\n]+\*\*|__[^_\n]+__)|(\~\~[^~\n]+\~\~)|(\[[^\]\n]+\]\([^\)\n]+\))/g;
+      // Tokenize inline code, bold (**...** / __...__), strikethrough (~~...~~) and [label](url) including <path>
+      const re = /(`[^`\n]+`)|(\*\*[^*\n]+\*\*|__[^_\n]+__)|(\~\~[^~\n]+\~\~)|(\[[^\]\n]+\]\((?:<[^>\n]*>|[^)\n]+)\))/g;
       let last = 0;
       let m;
       while ((m = re.exec(s)) !== null) {
@@ -630,11 +705,11 @@ window.__ModuleLoader__.load({
         } else if (tok.startsWith('~~')) {
           out.push({ kind: 'strike', text: tok.slice(2, -2) });
         } else if (tok.startsWith('[')) {
-          const mm = tok.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
+          const mm = tok.match(/^\[([^\]]+)\]\(([^)]*)\)$/);
           const label = mm ? mm[1] : tok;
-          const href = mm ? mm[2].trim() : '';
+          const href = mm ? mm[2].trim().replace(/^<|>$/g, '').trim() : '';
           if (/^https?:\/\//i.test(href)) out.push({ kind: 'link', text: label, href });
-          else out.push({ kind: 'text', text: label });
+          else out.push({ kind: 'file', text: label, path: href });
         }
         last = re.lastIndex;
       }
@@ -719,7 +794,8 @@ window.__ModuleLoader__.load({
         if (t.kind === 'code') return h('code', { key: k, className: 'bc-md-inline-code' }, t.text);
         if (t.kind === 'bold') return h('strong', { key: k }, t.text);
         if (t.kind === 'strike') return h('del', { key: k, style: { opacity: .72 } }, t.text);
-        if (t.kind === 'link') return h('a', { key: k, href: t.href, target: '_blank', rel: 'noopener noreferrer', style: { color: 'var(--dsw-alias-brand-primary, #4d6bfe)', textDecoration: 'underline' } }, t.text);
+        if (t.kind === 'link') return h('a', { key: k, href: t.href, target: '_blank', rel: 'noopener noreferrer', style: { color: 'var(--dsw-alias-label-primary)', fontWeight: 600, textDecoration: 'underline', textUnderlineOffset: 3 } }, t.text);
+        if (t.kind === 'file') return h('span', { key: k, title: t.path, className: 'bc-file-chip' }, `📄 ${t.text}`);
         return t.text;
       });
     }
@@ -848,7 +924,9 @@ window.__ModuleLoader__.load({
         const rooms = (prevRooms || []).map((r) => {
           if (draftMap[r.id] === undefined) return r;
           // Apply explicit server draft state (including empty clear arrays); guard by draftVersion when present
-          if (verMap[r.id] !== undefined && r.draftVersion !== undefined && verMap[r.id] < r.draftVersion) return r;
+          const itObj = items.find((x) => x.roomId === r.id);
+          const isActivityOnly = Boolean(itObj && itObj.activityOnly);
+          if (!isActivityOnly && verMap[r.id] !== undefined && r.draftVersion !== undefined && verMap[r.id] < r.draftVersion) return r;
           return { ...r, drafts: draftMap[r.id], draftVersion: verMap[r.id] ?? r.draftVersion };
         });
         return { rooms, busyIds: Array.isArray(data?.busyIds) ? data.busyIds : [] };
@@ -1058,7 +1136,58 @@ window.__ModuleLoader__.load({
       );
     }
 
+    // Inline-editable title: click text to edit in place, Enter/blur saves, Esc cancels.
+    function EditableTitle({ value, onSave, placeholder = '点击输入名称', fontSize = 14, kind = 'plain', inputClass = 'bc-title-input' }) {
+      const [editing, setEditing] = useState(false);
+      const [draft, setDraft] = useState(value || '');
+      useEffect(() => { if (!editing) setDraft(value || ''); }, [value, editing]);
+
+      const commit = () => {
+        const clean = String(draft || '').trim();
+        setEditing(false);
+        if (clean && clean !== value) onSave(clean);
+        else setDraft(value || '');
+      };
+
+      if (editing) {
+        return h('input', {
+          type: 'text', autoFocus: true, className: inputClass, value: draft,
+          onChange: (e) => setDraft(e.target.value),
+          onBlur: commit,
+          onClick: (e) => e.stopPropagation(),
+          onKeyDown: (e) => {
+            if (e.key === 'Enter' && !e.nativeEvent?.isComposing) { e.preventDefault(); commit(); }
+            else if (e.key === 'Escape') { e.preventDefault(); setDraft(value || ''); setEditing(false); }
+          },
+          style: {
+            fontSize, fontWeight: 600, padding: '2px 8px', borderRadius: 6, border: '1px solid var(--dsw-alias-brand-primary, #4d6bfe)',
+            background: 'var(--dsw-specific-input-major, var(--dsw-alias-bg-base))', color: 'var(--dsw-alias-label-primary)', outline: 'none',
+            minWidth: 100, maxWidth: 320,
+          },
+        });
+      }
+      return h('span', {
+        onClick: (e) => { e.stopPropagation(); setDraft(value || ''); setEditing(true); },
+        title: '点击直接修改名称',
+        style: {
+          cursor: 'text', display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0,
+          padding: '2px 4px', borderRadius: 6, transition: 'background 140ms ease',
+          fontSize, fontWeight: 600,
+        },
+        onMouseEnter: (e) => { e.currentTarget.style.background = 'var(--dsw-alias-bg-layer-2)'; },
+        onMouseLeave: (e) => { e.currentTarget.style.background = 'transparent'; },
+      },
+        h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, value || placeholder),
+        h('span', { style: { fontSize: 11, opacity: .45, fontWeight: 400, flex: 'none' } }, '✎'),
+      );
+    }
+
     // Default whale-girl group avatar component (uses server endpoint serving custom PNG or default asset)
+    function parseBotMentionNames(text, members) {
+      const s = String(text || '');
+      return (members || []).filter((b) => b?.name && s.includes(`@${b.name}`)).map((b) => b.name);
+    }
+
     const BRAND_SHORT_TAGS = { deepseek: '推理', claude: '审查', gemini: '方案', chatgpt: '全能', grok: '锐评', kimi: '重点', qwen: '执行' };
     function botShortTag(bot) {
       if (!bot) return '';
@@ -1477,11 +1606,11 @@ window.__ModuleLoader__.load({
 
     // Compact auto-growing pill composer with context & speed footer strip
     const PROMPT_TEMPLATES = [
-      { label: '💡 头脑风暴', text: '大家头脑风暴一下这个方向的可行方案，各自说说自己的思路：' },
-      { label: '🔍 帮我审代码', text: '@Claude 帮忙审查一下当前项目里的代码质量、潜在 bug 和风险点' },
-      { label: '📋 拆活分工', text: 'DeepSeek 你牵头把这个目标拆成具体分工任务并派给合适的队友：' },
-      { label: '▶ 继续推进', text: '接着上次的进度继续往下做，各自负责好自己那一块' },
-      { label: '📝 总结进度', text: '大家各自汇报一下目前进展、已完成的内容和遇到的卡点' },
+      { label: '头脑风暴', text: '大家头脑风暴一下这个方向的可行方案，各自说说自己的思路：' },
+      { label: '帮我审代码', text: '@Claude 帮忙审查一下当前项目里的代码质量、潜在 bug 和风险点' },
+      { label: '拆活分工', text: 'DeepSeek 你牵头把这个目标拆成具体分工任务并派给合适的队友：' },
+      { label: '继续推进', text: '接着上次的进度继续往下做，各自负责好自己那一块' },
+      { label: '总结进度', text: '大家各自汇报一下目前进展、已完成的内容和遇到的卡点' },
     ];
 
     function readFileAsEntry(file) {
@@ -1558,8 +1687,8 @@ window.__ModuleLoader__.load({
           h('button', {
             type: 'button', title: '上传图片或文本/代码文件（也可直接 Ctrl+V 粘贴截图）', 'aria-label': '添加附件',
             onClick: () => fileInputRef.current && fileInputRef.current.click(),
-            style: { width: 30, height: 30, borderRadius: '50%', border: 'none', background: 'transparent', color: 'var(--dsw-alias-label-secondary)', cursor: 'pointer', fontSize: 16, flex: 'none', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' },
-          }, '📎'),
+            style: { width: 30, height: 30, borderRadius: '50%', border: 'none', background: 'transparent', color: 'var(--dsw-alias-label-secondary)', cursor: 'pointer', flex: 'none', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' },
+          }, h('svg', { width: 17, height: 17, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round' }, h('path', { d: 'M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48' }))),
           h('textarea', {
             ref: taRef,
             className: 'bc-composer-input',
@@ -1669,8 +1798,27 @@ window.__ModuleLoader__.load({
       const [sideQuery, setSideQuery] = useState('');
       const [draggingSide, setDraggingSide] = useState(false);
       const [workRoot, setWorkRoot] = useState('');
+      const [panelTitle, setPanelTitle] = useState(() => readSidePref('bot-crew:panelTitle', '') || 'Bot 群聊');
+      const savePanelTitle = (name) => { setPanelTitle(name); writeSidePref('bot-crew:panelTitle', name); };
       const [pendingAttachments, setPendingAttachments] = useState([]);
       useEffect(() => { setPendingAttachments([]); }, [activeRoomId]);
+      // Appended hooks — never shift existing indices
+      const [msgSearchOpen, setMsgSearchOpen] = useState(false);
+      const [msgSearchQuery, setMsgSearchQuery] = useState('');
+      const [msgSearchIdx, setMsgSearchIdx] = useState(0);
+
+      // Per-room draft text persistence (kept in localStorage so refresh or switching rooms never loses half-typed text)
+      useEffect(() => {
+        const saved = activeRoomId ? readSidePref(`bot-crew:draft:${activeRoomId}`, '') : '';
+        setInput(saved || '');
+        setMentionQuery(null);
+      }, [activeRoomId]);
+      useEffect(() => {
+        if (!activeRoomId) return;
+        if (input) writeSidePref(`bot-crew:draft:${activeRoomId}`, input);
+        else { try { window.localStorage?.removeItem(`bot-crew:draft:${activeRoomId}`); } catch { /* ignore */ } }
+      }, [input, activeRoomId]);
+      useEffect(() => { setMsgSearchIdx(0); setMsgSearchQuery(''); }, [activeRoomId]);
 
       const toggleSideCollapsed = useCallback((next) => {
         setSideCollapsed((prev) => {
@@ -2038,7 +2186,7 @@ window.__ModuleLoader__.load({
         },
           h('div', { style: { width: `${sideWidth}px`, height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 } },
           h('div', { className: 'bc-side-head' },
-            h('div', { className: 'bc-side-title' }, h('span', null, '🤖'), h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis' } }, 'Bot 群聊')),
+            h('div', { className: 'bc-side-title' }, h(EditableTitle, { value: panelTitle, onSave: savePanelTitle, kind: 'panel', inputClass: 'bc-title-input panel-title-input', fontSize: 14 })),
             h('div', { style: { display: 'flex', alignItems: 'center', gap: 2 } },
               h('button', {
                 type: 'button', className: 'bc-icon-btn', title: '新建 Bot',
@@ -2093,11 +2241,13 @@ window.__ModuleLoader__.load({
                     (b.provider ? `${b.provider}/` : '') + (b.model || '默认模型')),
                 ),
               ),
-              h('button', {
-                type: 'button', className: 'bc-edit-btn',
-                title: `编辑 ${b.name} 的模型与人设`,
-                onClick: (e) => { e.stopPropagation(); openBotEditor(b); },
-              }, '编辑'),
+              h('div', { className: 'bc-row-actions' },
+                h('button', {
+                  type: 'button', className: 'bc-edit-btn',
+                  title: `编辑 ${b.name} 的模型与人设`,
+                  onClick: (e) => { e.stopPropagation(); openBotEditor(b); },
+                }, '编辑'),
+              ),
             )),
             ),
           ),
@@ -2129,15 +2279,18 @@ window.__ModuleLoader__.load({
                     (busyRooms[g.id] || g.busy) && h('span', { className: 'bc-live-dot', title: '正在运行' }),
                     h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 500, fontSize: 12.5 } }, g.title),
                   ),
-                  h('div', { style: { fontSize: 10, color: 'var(--dsw-alias-label-secondary)', fontWeight: 400, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginTop: 1 } }, `${(g.botIds || []).length} 个 Bot · ${g.projectDir ? g.projectDir.split(/[\\/]/).pop() : ''}`),
+                  h('div', { style: { fontSize: 10.5, color: 'var(--dsw-alias-label-secondary)', fontWeight: 400, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginTop: 1 } },
+                    (g.botIds || []).map((bid) => botMap[bid]?.name || '').filter(Boolean).slice(0, 4).join('、') || '还没有成员'),
                 ),
               ),
-              h('button', {
-                type: 'button', className: 'bc-edit-btn',
-                title: '删除该群聊（保留磁盘文件）',
-                style: { color: 'var(--dsw-alias-state-error-primary, #dc2626)' },
-                onClick: (e) => { e.stopPropagation(); deleteGroupById(g); },
-              }, '删除'),
+              h('div', { className: 'bc-row-actions' },
+                h('button', {
+                  type: 'button', className: 'bc-edit-btn',
+                  title: '删除该群聊（保留磁盘文件）',
+                  style: { color: 'var(--dsw-alias-state-error-primary, #dc2626)' },
+                  onClick: (e) => { e.stopPropagation(); deleteGroupById(g); },
+                }, '删除'),
+              ),
             )),
             ),
           ),
@@ -2152,7 +2305,7 @@ window.__ModuleLoader__.load({
             ? h('div', { style: { flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, color: 'var(--dsw-alias-label-secondary)', position: 'relative' } },
                 reopenSidebarBtn && h('div', { style: { position: 'absolute', top: 12, left: 16 } }, reopenSidebarBtn),
                 !connected && h('div', { style: { color: 'var(--dsw-alias-state-warn-primary)' } }, dict.loadFailed),
-                h('div', { style: { fontSize: 44 } }, '🤖👥'),
+                h('div', { style: { fontSize: 40, fontWeight: 700, color: 'var(--dsw-alias-brand-primary, #4d6bfe)', opacity: .8 } }, 'Bot Crew'),
                 h('div', null, dict.selectPrompt),
                 h('div', { style: { fontSize: 12 } }, '已为你预置 Gemini、Grok、ChatGPT、Claude、DeepSeek、Kimi、Qwen 七位成员，点 ✎ 给每位分配模型'),
               )
@@ -2161,10 +2314,13 @@ window.__ModuleLoader__.load({
                   reopenSidebarBtn && h('div', { style: { display: 'flex', alignItems: 'center', marginRight: 4, flex: 'none' } }, reopenSidebarBtn),
                   h('div', { style: { minWidth: 0, flex: 1 } },
                     h('div', { style: { fontWeight: 600, fontSize: 14.5, display: 'flex', alignItems: 'center', gap: 8 } },
-                      activeRoom.type === 'group' ? h(GroupAvatarImg, { roomId: activeRoom.id, avatarVersion: activeRoom.avatarVersion, size: 24, radius: 7 }) : '',
-                      activeRoom.title,
-                      activeRoom.type === 'group' && h('span', { style: { fontWeight: 400, fontSize: 11.5, color: 'var(--dsw-alias-label-secondary)' } },
-                        (activeRoom.projectDir || '').replace(/^.*[\\/]/, '') ? `📁 ${activeRoom.projectDir}` : ''),
+                      activeRoom.type === 'group' ? h(GroupAvatarImg, { roomId: activeRoom.id, avatarVersion: activeRoom.avatarVersion, size: 26, radius: 8 }) : '',
+                      h('span', { title: activeRoom.projectDir ? `项目目录：${activeRoom.projectDir}` : '' },
+                        h(EditableTitle, {
+                          value: activeRoom.title, kind: 'group', fontSize: 14.5,
+                          onSave: (name) => post('group-update', { id: activeRoom.id, name }).then(fetchSnapshot).catch(() => {}),
+                        }),
+                      ),
                     ),
                     activeRoom.type === 'group' && h('div', { style: { display: 'flex', gap: 6, alignItems: 'center', marginTop: 6, flexWrap: 'wrap' } },
                       roomMembers.map((b) => h('button', {
@@ -2175,16 +2331,53 @@ window.__ModuleLoader__.load({
                         h('span', null, `@${b.name}`),
                         botShortTag(b) && h('span', { className: 'bc-chip-tag', style: { fontSize: 10, opacity: .72, borderLeft: '1px solid currentColor', paddingLeft: 5 } }, botShortTag(b)),
                       )),
-                      h('button', { type: 'button', className: 'bc-chip', onClick: () => setModal({ kind: 'group', mode: 'edit', initial: activeRoom }) }, `⚙ 群设置`),
-                      h('button', { type: 'button', className: 'bc-chip', 'data-on': viewTab === 'chat' ? 'true' : undefined, onClick: () => setViewTab('chat') }, '💬 群聊'),
-                      h('button', { type: 'button', className: 'bc-chip', 'data-on': viewTab === 'workbench' ? 'true' : undefined, onClick: () => setViewTab('workbench') }, '▦ 任务与文件'),
+                      h('button', { type: 'button', className: 'bc-chip', onClick: () => setModal({ kind: 'group', mode: 'edit', initial: activeRoom }) }, '群设置'),
                     ),
+                    (() => {
+                      // Handoff / who-is-speaking status line
+                      if (!drafts.length) return null;
+                      const names = drafts.map((d) => botMap[d.botId]?.name || '').filter(Boolean);
+                      const lastBotMsg = [...(activeRoom.messages || [])].reverse().find((m) => m.kind === 'bot');
+                      const lastMentions = lastBotMsg ? parseBotMentionNames(lastBotMsg.text, roomMembers) : [];
+                      const waitingOn = lastMentions.filter((n) => names.includes(n));
+                      const txt = names.length
+                        ? (waitingOn.length && names.length <= waitingOn.length ? `正在等 ${names.join('、')} 接话…` : `${names.join('、')} 正在发言…`)
+                        : '';
+                      return txt ? h('div', { style: { marginTop: 5, fontSize: 11, color: 'var(--dsw-alias-label-secondary)', display: 'flex', alignItems: 'center', gap: 6 } },
+                        h('span', { className: 'bc-live-dot' }), h('span', null, txt)) : null;
+                    })(),
                     activeRoom.type !== 'group' && roomMembers[0] && h('div', { style: { marginTop: 5, display: 'flex', alignItems: 'center', gap: 10, fontSize: 11.5, color: 'var(--dsw-alias-label-secondary)' } },
                       h('span', null, `模型：${roomMembers[0].provider ? `${roomMembers[0].provider} / ${roomMembers[0].model}` : '默认模型'}`),
                       h('button', { type: 'button', className: 'bc-btn', style: { padding: '2px 8px', fontSize: 11 }, onClick: () => openBotEditor(roomMembers[0]) }, '编辑此 Bot（模型/人设）'),
                     ),
                   ),
-                  h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, flex: 'none' } },
+                  h('div', { style: { display: 'flex', alignItems: 'center', gap: 10, flex: 'none' } },
+                    activeRoom.type === 'group' && h('div', { className: 'bc-seg-tabs' },
+                      h('button', { type: 'button', className: 'bc-seg-tab', 'data-on': viewTab === 'chat' ? 'true' : 'false', onClick: () => setViewTab('chat') }, '群聊'),
+                      h('button', { type: 'button', className: 'bc-seg-tab', 'data-on': viewTab === 'workbench' ? 'true' : 'false', onClick: () => setViewTab('workbench') }, '任务与文件'),
+                    ),
+                    msgSearchOpen
+                      ? h('div', { style: { display: 'inline-flex', alignItems: 'center', gap: 4, border: '1px solid var(--dsw-alias-border-l2)', borderRadius: 999, padding: '1px 8px', background: 'var(--dsw-alias-bg-layer-1)' } },
+                          h('input', {
+                            type: 'text', value: msgSearchQuery, autoFocus: true, placeholder: '搜索聊天内容…',
+                            onChange: (e) => { setMsgSearchQuery(e.target.value); setMsgSearchIdx(0); },
+                            onKeyDown: (e) => {
+                              if (e.key === 'Escape') { setMsgSearchOpen(false); setMsgSearchQuery(''); }
+                              else if (e.key === 'Enter' && e.shiftKey) setMsgSearchIdx((i) => Math.max(0, i - 1));
+                              else if (e.key === 'Enter') setMsgSearchIdx((i) => i + 1);
+                            },
+                            style: { width: 130, border: 'none', outline: 'none', background: 'transparent', color: 'var(--dsw-alias-label-primary)', fontSize: 12 },
+                          }),
+                          (() => {
+                            const q = msgSearchQuery.trim().toLowerCase();
+                            const count = q ? (activeRoom.messages || []).filter((m) => (m.kind === 'bot' || m.kind === 'user') && String(m.text || '').toLowerCase().includes(q)).length : 0;
+                            return h('span', { style: { fontSize: 10.5, color: 'var(--dsw-alias-label-secondary)', minWidth: 28, textAlign: 'center' } }, q ? `${count ? (Math.min(count, msgSearchIdx + 1)) : 0}/${count}` : '');
+                          })(),
+                          h('button', { type: 'button', className: 'bc-icon-btn', style: { width: 20, height: 20 }, title: '上一条', onClick: () => setMsgSearchIdx((i) => Math.max(0, i - 1)) }, '↑'),
+                          h('button', { type: 'button', className: 'bc-icon-btn', style: { width: 20, height: 20 }, title: '下一条', onClick: () => setMsgSearchIdx((i) => i + 1) }, '↓'),
+                          h('button', { type: 'button', className: 'bc-icon-btn', style: { width: 20, height: 20 }, title: '关闭搜索', onClick: () => { setMsgSearchOpen(false); setMsgSearchQuery(''); } }, '✕'),
+                        )
+                      : h('button', { type: 'button', className: 'bc-chip', onClick: () => setMsgSearchOpen(true), title: '搜索当前聊天的消息内容' }, '搜索聊天'),
                     h(JobsPill, { roomId: activeRoom.id, Portal }),
                     drafts.length > 0 && h('div', { style: { display: 'flex', alignItems: 'center', gap: 4, padding: '2px 8px', borderRadius: 999, background: 'var(--dsw-alias-bg-layer-2)' } },
                       drafts.slice(0, 5).map((d) => {
@@ -2201,7 +2394,25 @@ window.__ModuleLoader__.load({
                 ),
                 viewTab === 'workbench' && activeRoom.type === 'group'
                   ? h(ProjectWorkbench, { room: activeRoom, bots, post, fetchSnapshot, Portal })
-                  : h(MessageStream, { activeRoom, botMeta, labels, iconUrl, onApproval, Portal, onPrioritize: (mid) => post('queue-prioritize', { roomId: activeRoom.id, messageId: mid }).then(fetchSnapshot).catch(() => {}) }),
+                  : h(MessageStream, {
+                      activeRoom, botMeta, labels, iconUrl, onApproval, Portal,
+                      onPrioritize: (mid) => post('queue-prioritize', { roomId: activeRoom.id, messageId: mid }).then(fetchSnapshot).catch(() => {}),
+                      onStopBot: (botId) => post('stop-bot', { roomId: activeRoom.id, botId }).then(fetchSnapshot).catch(() => {}),
+                      onRetry: (mid) => { setBusyRooms((s) => ({ ...s, [activeRoom.id]: true })); post('retry-message', { roomId: activeRoom.id, messageId: mid }).then(fetchSnapshot).catch(() => {}); },
+                      onForward: (mid, targetBot) => {
+                        if (!targetBot || !targetBot.id) return;
+                        const srcMsg = (activeRoom.messages || []).find((m) => m.id === mid);
+                        if (!srcMsg) return;
+                        const fromName = srcMsg.senderName || '队友';
+                        const excerpt = String(srcMsg.text || '').replace(/\s+/g, ' ').slice(0, 900);
+                        const text = `@${targetBot.name} 请看看刚才 ${fromName} 说的这个观点：「${excerpt}」\n你怎么看？同意就补充完善，有不同看法请直接指出风险或更好的替代方案。`;
+                        setInput((v) => (v.trim() ? `${v.trim()}\n${text}` : text));
+                        setMentionIds((prev) => prev.includes(targetBot.id) ? prev : [...prev, targetBot.id]);
+                      },
+                      forwardTargets: roomMembers,
+                      searchQuery: msgSearchOpen ? msgSearchQuery : '',
+                      activeHitIndex: msgSearchIdx,
+                    }),
                 h(CompactComposer, {
                   activeRoom,
                   input,
