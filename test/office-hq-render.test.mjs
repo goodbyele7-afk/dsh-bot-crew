@@ -8,6 +8,10 @@ const src = fs.readFileSync(path.resolve(import.meta.dirname, '..', 'client.js')
 test('HQ 3D render: stations angled so chibi faces & glowing screens face camera, brand hair styles, desk props, room decor, tone mapping', () => {
   // Angled stations facing camera-ish (-0.62 rad yaw)
   assert.ok(src.includes('stationYaw') || src.includes('group.rotation.y = '), 'desks rotated to show chibi face + screen to camera');
+  // Monitor aligned straight on desk (rotation.y = Math.PI or 0, never crooked like Math.PI*0.68)
+  assert.ok(!src.includes('Math.PI * 0.68'), 'monitor no longer placed crooked (Math.PI*0.68 removed)');
+  assert.ok(src.includes('roundedBoxGeo') || src.includes('rbox(THREE'), 'rounded bevel furniture geometry used for premium quality');
+  assert.ok(src.includes('buildStudioEnvironment') || src.includes('PMREMGenerator'), 'studio environment reflection map enabled');
   // Rich desk props: coffee mug, lamp, keyboard keys, books
   assert.ok(src.includes('buildDeskProps3D') || src.includes('coffee') || src.includes('马克杯'), 'desk props (mug/lamp/books) exist');
   // Detailed chibi body: legs/shoes, hood/pocket, brand hair variations (pigtails/bob/ponytail)

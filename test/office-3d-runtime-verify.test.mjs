@@ -17,7 +17,7 @@ test('Full Three.js 3D scene construction + station rebuild + 20 animation frame
   const mock2d = () => ({
     fillStyle: '', strokeStyle: '', lineWidth: 1, font: '', textAlign: '', textBaseline: '',
     fillRect() {}, strokeRect() {}, clearRect() {}, beginPath() {}, arc() {}, fill() {}, stroke() {}, closePath() {},
-    moveTo() {}, lineTo() {}, rect() {}, roundRect() {}, fillText() {}, strokeText() {}, measureText: (s) => ({ width: String(s).length * 12 }),
+    moveTo() {}, lineTo() {}, rect() {}, roundRect() {}, fillText() {}, strokeText() {}, save() {}, restore() {}, scale() {}, measureText: (s) => ({ width: String(s).length * 12 }),
   });
   const makeCanvas = () => ({ width: 300, height: 200, getContext: (t) => (t === '2d' ? mock2d() : null), style: {}, addEventListener() {}, removeEventListener() {} });
 

@@ -332,11 +332,96 @@ window.__ModuleLoader__.load({
       return sp;
     }
 
+    // Rounded box geometry via extruded rounded rectangle shape (smooth bevel corners, no sharp cheap edges)
+    function roundedBoxGeo(THREE, w, h, d, radius = 0.05, bevelSeg = 4) {
+      const r = Math.min(radius, w / 2 - 0.001, d / 2 - 0.001);
+      const s = new THREE.Shape();
+      const x = -w / 2 + r, y = -d / 2 + r, rw = w - 2 * r, rh = d - 2 * r;
+      s.moveTo(x, y);
+      s.lineTo(x + rw, y);
+      s.quadraticCurveTo(x + rw + r, y, x + rw + r, y + r);
+      s.lineTo(x + rw + r, y + rh);
+      s.quadraticCurveTo(x + rw + r, y + rh + r, x + rw, y + rh + r);
+      s.lineTo(x, y + rh + r);
+      s.quadraticCurveTo(x - r, y + rh + r, x - r, y + rh);
+      s.lineTo(x - r, y + r);
+      s.quadraticCurveTo(x - r, y, x, y);
+      const geo = new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: true, bevelThickness: Math.min(r * 0.35, h * 0.2), bevelSize: Math.min(r * 0.35, r * 0.35), bevelSegments: bevelSeg, curveSegments: 8, steps: 1 });
+      geo.rotateX(-Math.PI / 2);
+      geo.translate(0, -h / 2, 0);
+      geo.computeVertexNormals();
+      return geo;
+    }
+
+    function rbox(THREE, w, h, d, mat, radius = 0.05) {
+      const m = new THREE.Mesh(roundedBoxGeo(THREE, w, h, d, radius), mat);
+      m.castShadow = true; m.receiveShadow = true;
+      return m;
+    }
+
+    // Procedural studio environment map (softbox lights reflection -> makes materials look like high-end vinyl figure render!)
+    function buildStudioEnvironment(THREE, renderer) {
+      try {
+        const pmrem = new THREE.PMREMGenerator(renderer);
+        const envScene = new THREE.Scene();
+        envScene.background = new THREE.Color(0xf5f2eb);
+        // Big softbox panels
+        const panelMat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
+        const p1 = new THREE.Mesh(new THREE.PlaneGeometry(12, 8), panelMat); p1.position.set(0, 8, 6); p1.lookAt(0, 0, 0); envScene.add(p1);
+        const p2 = new THREE.Mesh(new THREE.PlaneGeometry(8, 8), new THREE.MeshBasicMaterial({ color: 0xdbeafe, side: THREE.DoubleSide }));
+        p2.position.set(-8, 5, -4); p2.lookAt(0, 0, 0); envScene.add(p2);
+        const p3 = new THREE.Mesh(new THREE.PlaneGeometry(8, 8), new THREE.MeshBasicMaterial({ color: 0xffedd5, side: THREE.DoubleSide }));
+        p3.position.set(8, 5, -2); p3.lookAt(0, 0, 0); envScene.add(p3);
+        const rt = pmrem.fromScene(envScene, 0.04);
+        pmrem.dispose();
+        return rt.texture;
+      } catch { return null; }
+    }
+
+    // Dynamic name + real-time work status label sprite (crisp retina canvas)
+    function makeWorkBadgeSprite(THREE) {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 160;
+      const tex = new THREE.CanvasTexture(c);
+      if ('colorSpace' in tex && THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 8;
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+      const sprite = new THREE.Sprite(mat);
+      sprite.scale.set(3.4, 1.06, 1);
+      sprite.renderOrder = 60;
+      const draw = (name, tag, statusText, active) => {
+        const g = c.getContext('2d');
+        g.clearRect(0, 0, c.width, c.height);
+        // Main card shadow & rounded body
+        g.fillStyle = 'rgba(15,23,42,0.14)';
+        g.beginPath(); g.roundRect(10, 12, c.width - 20, 128, 32); g.fill();
+        g.fillStyle = active ? '#fffbeb' : '#ffffff';
+        g.strokeStyle = active ? '#3b82f6' : '#cbd5e1';
+        g.lineWidth = active ? 5 : 3;
+        g.beginPath(); g.roundRect(10, 6, c.width - 20, 128, 32); g.fill(); g.stroke();
+        // Name + tag
+        g.fillStyle = active ? '#1d4ed8' : '#0f172a';
+        g.font = 'bold 38px "PingFang SC", "Microsoft YaHei", sans-serif';
+        g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillText(tag ? `${name} · ${tag}` : name, c.width / 2, 44);
+        // Status text
+        g.fillStyle = active ? '#047857' : '#64748b';
+        g.font = '500 30px "PingFang SC", "Microsoft YaHei", sans-serif';
+        const shortStatus = String(statusText || '').slice(0, 20);
+        g.fillText(shortStatus, c.width / 2, 96);
+        tex.needsUpdate = true;
+      };
+      draw('', '', '', false);
+      return { sprite, draw };
+    }
+
     // Code editor texture for monitor screen (draws realistic IDE layout with syntax colors)
     function drawCodeScreen(THREE, texture, working, isShell, phaseTick) {
       const c = texture.image;
+      const scaleCtx = c.width / 512;
       const g = c.getContext('2d');
-      const w = c.width, h = c.height;
+      g.save(); g.scale(scaleCtx, scaleCtx);
+      const w = c.width / scaleCtx, h = c.height / scaleCtx;
       g.fillStyle = '#111827'; g.fillRect(0, 0, w, h);
       // Title bar
       g.fillStyle = '#1f2937'; g.fillRect(0, 0, w, 34);
@@ -368,6 +453,7 @@ window.__ModuleLoader__.load({
         g.fillStyle = '#334155'; g.font = '18px sans-serif';
         g.fillText('Standby · Ready for task', 70, h / 2);
       }
+      g.restore();
       texture.needsUpdate = true;
     }
 
@@ -410,7 +496,7 @@ window.__ModuleLoader__.load({
     function buildChibi3D(THREE, brand) {
       const pal = CHIBI_3D_PAL[brand] || CHIBI_3D_PAL.custom;
       const root = new THREE.Group();
-      const mat = (c, r = 0.48) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: 0.03 });
+      const mat = (c, r = 0.38) => new THREE.MeshPhysicalMaterial({ color: c, roughness: r, metalness: 0.02, clearcoat: 0.55, clearcoatRoughness: 0.25 });
 
       // Legs & cute shoes (seated, sticking out from chair front toward desk +Z)
       const shoeMat = mat(0x2b2d42, 0.35);
@@ -454,7 +540,7 @@ window.__ModuleLoader__.load({
       head.position.set(0, 0.64, 0);
       root.add(head);
       const skinMat = mat(pal.skin, 0.38);
-      const face = new THREE.Mesh(new THREE.SphereGeometry(0.5, 40, 32), skinMat);
+      const face = new THREE.Mesh(new THREE.SphereGeometry(0.5, 64, 48), skinMat);
       face.position.set(0, 0.44, 0);
       face.scale.set(1.08, 0.97, 0.98);
       face.castShadow = true;
@@ -505,7 +591,7 @@ window.__ModuleLoader__.load({
       }
 
       // Big expressive glossy eyes with eyelashes & 2 highlights
-      const eyeMat = new THREE.MeshStandardMaterial({ color: 0x172033, roughness: 0.12, metalness: 0.12 });
+      const eyeMat = new THREE.MeshPhysicalMaterial({ color: 0x172033, roughness: 0.08, metalness: 0.05, clearcoat: 1.0, clearcoatRoughness: 0.05 });
       const irisMat = new THREE.MeshStandardMaterial({ color: pal.accent, roughness: 0.2 });
       const whiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
       for (const ex of [-0.19, 0.19]) {
@@ -666,7 +752,7 @@ window.__ModuleLoader__.load({
           const mount = mountRef.current;
           const W = mount.clientWidth || 900, H = mount.clientHeight || 560;
 
-          const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+          const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true });
           renderer.setSize(W, H);
           renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
           renderer.shadowMap.enabled = true;
@@ -678,7 +764,9 @@ window.__ModuleLoader__.load({
           mount.appendChild(renderer.domElement);
 
           const scene = new THREE.Scene();
-          scene.background = new THREE.Color(0xeef2f6);
+          scene.background = new THREE.Color(0xe9eef5);
+          const envTex = buildStudioEnvironment(THREE, renderer);
+          if (envTex) { scene.environment = envTex; scene.environmentIntensity = 0.65; }
 
           // Top-down roof view camera (isometric-ish from above)
           const frustum = 14.8;
@@ -812,11 +900,13 @@ window.__ModuleLoader__.load({
             stations = [];
             const n = members.length;
             const rowCounts = layoutOfficeRows(Math.max(1, n));
-            const groupSpacingX = 4.4, rowSpacingZ = 4.1;
+            const groupSpacingX = 4.6, rowSpacingZ = 4.3;
             const totalRows = rowCounts.length;
             const rowZ = (rIdx) => (rIdx - (totalRows - 1) / 2) * rowSpacingZ;
-            // stationYaw rotates desk+character so character sits at back-left facing camera-ish (+Z rotated by stationYaw)
-            const stationYaw = 0.42;
+            // Slight rotation of whole station so 3/4 of cute face is visible
+            const stationYaw = 0.36;
+
+            const phys = (c, r = 0.4, metal = 0.02) => new THREE.MeshPhysicalMaterial({ color: c, roughness: r, metalness: metal, clearcoat: 0.35, clearcoatRoughness: 0.3 });
 
             let idx = 0;
             rowCounts.forEach((cnt, rIdx) => {
@@ -827,85 +917,91 @@ window.__ModuleLoader__.load({
                 const g = new THREE.Group();
                 const sx = startX + c * groupSpacingX, sz = rowZ(rIdx);
                 g.position.set(sx, 0, sz);
-                g.rotation.y = stationYaw; // rotate whole station so chibi faces camera 3/4 view (sees cute face + glowing screen side!)
+                g.rotation.y = stationYaw;
 
-                // Rounded oak desk with edge trim & legs
-                const woodMat = new THREE.MeshStandardMaterial({ color: 0xdca870, roughness: 0.52 });
-                const top = new THREE.Mesh(new THREE.BoxGeometry(2.85, 0.12, 1.55), woodMat);
-                top.position.set(0, 0.95, 1.05); top.castShadow = true; top.receiveShadow = true; g.add(top);
-                const edgeTrim = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.05, 1.6), new THREE.MeshStandardMaterial({ color: 0xb87a3d, roughness: 0.6 }));
-                edgeTrim.position.set(0, 0.9, 1.05); g.add(edgeTrim);
-                for (const [lx, lz] of [[-1.25, 0.4], [1.25, 0.4], [-1.25, 1.7], [1.25, 1.7]]) {
-                  const leg = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.92, 0.11), new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.65 }));
-                  leg.position.set(lx, 0.46, lz); leg.castShadow = true; g.add(leg);
+                // Desk tabletop (rounded corners) + dark edge bevel
+                const top = rbox(THREE, 2.95, 0.14, 1.65, phys(0xdfa968, 0.38), 0.06);
+                top.position.set(0, 0.94, 1.08); g.add(top);
+                for (const [lx, lz] of [[-1.3, 0.38], [1.3, 0.38], [-1.3, 1.78], [1.3, 1.78]]) {
+                  const leg = rbox(THREE, 0.12, 0.9, 0.12, phys(0x8c5a2b, 0.5), 0.03);
+                  leg.position.set(lx, 0.45, lz); g.add(leg);
                 }
-                // Desk mat (felt pad)
-                const pad = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.015, 0.72), new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.9 }));
-                pad.position.set(0, 1.015, 0.95); g.add(pad);
+                // Mouse pad + desk mat
+                const matPad = rbox(THREE, 1.85, 0.02, 0.78, phys(0x1e293b, 0.85), 0.01);
+                matPad.position.set(0, 1.015, 0.95); g.add(matPad);
 
-                // Monitor placed to the RIGHT of character center so face never hidden, angled so camera sees glowing screen too!
+                // Monitor ALIGNED STRAIGHT on desk, parallel to desk edge (facing -Z toward character; character sits slightly to the right so face not blocked)
                 const monGroup = new THREE.Group();
-                monGroup.position.set(0.52, 0.96, 1.28);
-                monGroup.rotation.y = -0.52; // screen faces left-front toward both character & camera!
-                const monBack = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.88, 0.09), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.2 }));
-                monBack.position.set(0, 0.5, 0.05); monBack.castShadow = true; monGroup.add(monBack);
-                // Code screen on +Z of monitor (facing toward -Z after monGroup yaw? Let's place screen plane facing +Z of monGroup at z=+0.101 and orient monGroup so +Z points toward character(-Z) AND camera)
-                // Actually place screen facing +Z local of monitor, and rotate monGroup by Math.PI - 0.45 so screen faces back-left toward character & partly toward camera:
-                monGroup.rotation.y = Math.PI - 0.55;
-                const codeTex = makeCanvasTexture(THREE, 512, 320, () => {});
+                monGroup.position.set(-0.34, 1.01, 1.28); // centered-left on desk
+                monGroup.rotation.y = Math.PI; // screen faces -Z directly toward character, stand straight & perpendicular!
+                // Monitor outer bezel (rounded)
+                const bezel = rbox(THREE, 1.48, 0.92, 0.08, new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.25, metalness: 0.35 }), 0.03);
+                bezel.position.set(0, 0.56, 0); monGroup.add(bezel);
+                // Screen surface on +Z local of bezel (which after rotY=PI faces world -Z toward character)
+                const codeTex = makeCanvasTexture(THREE, 1024, 640, () => {});
                 drawCodeScreen(THREE, codeTex, false, false, 0);
-                const scrMat = new THREE.MeshStandardMaterial({ map: codeTex, emissive: 0xffffff, emissiveMap: codeTex, emissiveIntensity: 0.55, roughness: 0.25 });
-                const scr = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.78), scrMat);
-                scr.position.set(0, 0.5, 0.098); monGroup.add(scr);
-                // Camera sees back of monitor when character faces +Z? To let camera ALSO see screen, add a second display glow on back or tilt monitor sideways!
-                // Put monitor rotated perpendicular (yaw = Math.PI * 0.62) on side of desk -> screen faces diagonally toward character AND side camera!
-                monGroup.rotation.y = Math.PI * 0.68;
-                monGroup.position.set(0.65, 0.96, 1.12);
-                const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.06, 0.32, 12), new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.4, roughness: 0.3 }));
-                stand.position.set(0, 0.1, 0.08); monGroup.add(stand);
-                const mbase = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.04, 0.34), new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.3 }));
-                mbase.position.set(0, -0.04, 0.08); monGroup.add(mbase);
+                const scrMat = new THREE.MeshStandardMaterial({ map: codeTex, emissive: 0xffffff, emissiveMap: codeTex, emissiveIntensity: 0.6, roughness: 0.2 });
+                const scr = new THREE.Mesh(new THREE.PlaneGeometry(1.36, 0.8), scrMat);
+                scr.position.set(0, 0.56, 0.045); monGroup.add(scr);
+                // Sleek aluminum stand neck & rounded base
+                const neck = rbox(THREE, 0.1, 0.24, 0.08, phys(0x9ca3af, 0.3, 0.5), 0.02);
+                neck.position.set(0, 0.12, -0.01); monGroup.add(neck);
+                const mbase = rbox(THREE, 0.56, 0.035, 0.38, phys(0x9ca3af, 0.3, 0.5), 0.015);
+                mbase.position.set(0, 0.015, 0); monGroup.add(mbase);
                 g.add(monGroup);
 
-                // Mechanical keyboard with raised keycaps
-                const kb = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.05, 0.34), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.4 }));
-                kb.position.set(-0.05, 1.04, 0.9); kb.rotation.y = 0.12; g.add(kb);
-                const keyMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5 });
-                for (let r = 0; r < 3; r++) {
-                  for (let k = 0; k < 10; k++) {
-                    const key = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.03, 0.065), (r === 0 && k > 7) ? new THREE.MeshStandardMaterial({ color: 0x60a5fa }) : keyMat);
-                    key.position.set(-0.45 + k * 0.085, 0.03, -0.1 + r * 0.09);
+                // Mechanical keyboard (centered under character's hands, straight with desk)
+                const kb = rbox(THREE, 1.02, 0.07, 0.36, phys(0xe5e7eb, 0.3), 0.02);
+                kb.position.set(-0.12, 1.05, 0.88); g.add(kb);
+                const keyColors = [0x334155, 0x334155, 0x334155, 0x334155, 0x475569, 0x334155];
+                for (let r = 0; r < 4; r++) {
+                  for (let k = 0; k < 12; k++) {
+                    const isAccent = (r === 0 && k >= 10) || (r === 3 && k === 5);
+                    const key = rbox(THREE, 0.062, 0.032, 0.062, phys(isAccent ? 0x3b82f6 : 0x334155, 0.45), 0.012);
+                    key.position.set(-0.43 + k * 0.078, 0.045, -0.125 + r * 0.082);
                     kb.add(key);
                   }
                 }
-                // Mouse
-                const mouse = new THREE.Mesh(new THREE.SphereGeometry(0.08, 14, 10), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3 }));
-                mouse.position.set(0.68, 1.05, 0.92); mouse.scale.set(0.85, 0.5, 1.3); g.add(mouse);
+                // Mouse (rounded ergonomic)
+                const mouse = new THREE.Mesh(new THREE.SphereGeometry(0.085, 20, 14), phys(0xf8fafc, 0.2));
+                mouse.position.set(0.58, 1.05, 0.88); mouse.scale.set(0.85, 0.55, 1.35); mouse.castShadow = true; g.add(mouse);
 
                 // Desk props (books, coffee mug, lamp, pens)
                 buildDeskProps3D(THREE, g, 1.01);
 
-                // Chair (office chair with backrest & wheels stem)
-                const chairMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.5 });
-                const seat = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.11, 1.0), chairMat);
-                seat.position.set(0, 0.46, -0.12); seat.castShadow = true; g.add(seat);
-                const backrest = new THREE.Mesh(new THREE.BoxGeometry(1.02, 1.05, 0.11), chairMat);
-                backrest.position.set(0, 1.02, -0.6); backrest.castShadow = true; g.add(backrest);
-                const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.42, 10), new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.6 }));
+                // Ergonomic office chair (rounded backrest + armrests)
+                const chairMat = phys(0x334155, 0.6);
+                const seat = rbox(THREE, 1.08, 0.12, 1.0, chairMat, 0.05);
+                seat.position.set(0, 0.46, -0.12); g.add(seat);
+                const backrest = rbox(THREE, 1.06, 1.1, 0.13, chairMat, 0.06);
+                backrest.position.set(0, 1.02, -0.62); backrest.rotation.x = -0.1; g.add(backrest);
+                for (const sx of [-0.58, 0.58]) {
+                  const armRest = rbox(THREE, 0.08, 0.06, 0.65, chairMat, 0.02);
+                  armRest.position.set(sx, 0.78, -0.1); g.add(armRest);
+                }
+                const post = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.42, 14), phys(0x9ca3af, 0.25, 0.7));
                 post.position.set(0, 0.22, -0.12); g.add(post);
+                // Chair 5-star base legs
+                for (let i = 0; i < 5; i++) {
+                  const a = (i / 5) * Math.PI * 2;
+                  const foot = rbox(THREE, 0.42, 0.05, 0.07, chairMat, 0.02);
+                  foot.position.set(Math.cos(a) * 0.2, 0.04, -0.12 + Math.sin(a) * 0.2);
+                  foot.rotation.y = -a; g.add(foot);
+                }
 
-                // Chibi worker (sitting in chair facing +Z toward desk/keyboard)
+                // Chibi worker (sitting slightly to the right of monitor line so cute face never hidden by screen!)
                 const chibi = buildChibi3D(THREE, m.brand);
-                chibi.root.position.set(0, 0.48, -0.05);
+                chibi.root.position.set(0.14, 0.48, -0.05);
                 g.add(chibi.root);
 
-                // Floating 3D name tag sprite
-                const label = makeLabelSprite(THREE, m.name, botShortTag(m), false);
-                label.position.set(0, 2.95, 0.1);
-                g.add(label);
+                // High-res dynamic name + live status badge above desk
+                const badge = makeWorkBadgeSprite(THREE);
+                badge.draw(m.name, botShortTag(m), '待命中', false);
+                badge.sprite.position.set(0, 3.2, 0.15);
+                g.add(badge.sprite);
 
                 scene.add(g);
-                stations.push({ botId: m.id, name: m.name, group: g, chibi, scrMat, codeTex, lastTick: -1, x: sx, z: sz, label });
+                stations.push({ botId: m.id, name: m.name, group: g, chibi, scrMat, codeTex, lastTick: -1, badge, lastStatus: '待命中', lastActive: false, x: sx, z: sz });
               }
             });
             return rowCounts;
@@ -1004,6 +1100,23 @@ window.__ModuleLoader__.load({
               const isShell = /pwsh|bash|sh|run_code/.test(d?.activity?.toolName || '');
               const isThink = isWork && !d.text && !(d.activity && d.activity.toolName);
               const t = now / 1000 + s.x;
+
+              // Update work status badge when changed
+              let statusText = '待命中';
+              if (isWork) {
+                const act = d.activity || {};
+                if (act.toolName) {
+                  const fn = String(act.detail || '').split(/[\\/]/).pop() || act.detail || '';
+                  statusText = isShell ? '执行命令: ' + fn : (act.toolName === 'read' ? '读 ' + fn : (act.toolName === 'edit' || act.toolName === 'write' ? '写 ' + fn : '工具 ' + act.toolName));
+                } else statusText = d.text ? '正在写回复…' : '正在思考…';
+              }
+              if (s.lastStatus !== statusText || s.lastActive !== isWork) {
+                s.lastStatus = statusText; s.lastActive = isWork;
+                s.badge.draw(s.name, botShortTag({ brand: (stations.find(x => x.botId === s.botId) ? undefined : '') }), statusText, isWork);
+                // Draw with tag passed from members
+                const mObj = (sceneDataRef.current.members || []).find((mm) => mm.id === s.botId);
+                s.badge.draw(s.name, botShortTag(mObj || {}), statusText, isWork);
+              }
 
               if (isWork) {
                 const freq = isShell ? 28 : 16;
