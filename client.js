@@ -264,6 +264,7 @@ window.__ModuleLoader__.load({
 `;
 
     // ---- Three.js 3D Office Room (工作小屋) ----
+    // ---- HQ Three.js 3D Office Room (工作小屋) ----
     function layoutOfficeRows(n) {
       if (n <= 1) return [1];
       if (n === 2) return [2];
@@ -273,14 +274,14 @@ window.__ModuleLoader__.load({
     }
 
     const CHIBI_3D_PAL = {
-      deepseek: { hair: 0x2b4cd8, body: 0x3b5bf0, trim: 0x9ec2ff, skin: 0xffe9dc, accessory: 'maid' },
-      claude: { hair: 0xe07745, body: 0xf3d3bd, trim: 0xe0764a, skin: 0xffe9dc, accessory: 'bow' },
-      chatgpt: { hair: 0x12b589, body: 0x2dd4a8, trim: 0xffffff, skin: 0xffe9dc, accessory: 'leaf' },
-      gemini: { hair: 0x5b8bf8, body: 0x4b78e8, trim: 0xffd86b, skin: 0xffe9dc, accessory: 'star' },
-      grok: { hair: 0x2f333d, body: 0x374151, trim: 0xa3e635, skin: 0xffe9dc, accessory: 'headphone' },
-      kimi: { hair: 0x1e2442, body: 0x28305c, trim: 0xa5b4fc, skin: 0xffe9dc, accessory: 'moon' },
-      qwen: { hair: 0x9d6bf5, body: 0xa78bfa, trim: 0xfff3b0, skin: 0xffe9dc, accessory: 'cloud' },
-      custom: { hair: 0x64748b, body: 0x94a3b8, trim: 0xf1f5f9, skin: 0xffe9dc, accessory: 'none' },
+      deepseek: { hair: 0x3564f0, body: 0x3b5bf0, trim: 0xffffff, accent: 0x8fd3ff, skin: 0xffe9dc, hairStyle: 'pigtails' },
+      claude: { hair: 0xe57943, body: 0xf5d8c2, trim: 0xe0764a, accent: 0xff9d5c, skin: 0xffebe0, hairStyle: 'bob' },
+      chatgpt: { hair: 0x16b98d, body: 0x2dd4a8, trim: 0xffffff, accent: 0x86efac, skin: 0xffe9dc, hairStyle: 'bob' },
+      gemini: { hair: 0x5a8cf8, body: 0x4b78e8, trim: 0xffd86b, accent: 0xffd86b, skin: 0xffe9dc, hairStyle: 'buns' },
+      grok: { hair: 0x2b2f38, body: 0x374151, trim: 0xa3e635, accent: 0xa3e635, skin: 0xfde3d3, hairStyle: 'short' },
+      kimi: { hair: 0x202748, body: 0x2d3566, trim: 0xc7d2fe, accent: 0xc7d2fe, skin: 0xffe9dc, hairStyle: 'long' },
+      qwen: { hair: 0xa16ef7, body: 0xa78bfa, trim: 0xfff3b0, accent: 0xffffff, skin: 0xffe9dc, hairStyle: 'ponytail' },
+      custom: { hair: 0x64748b, body: 0x94a3b8, trim: 0xf1f5f9, accent: 0xe2e8f0, skin: 0xffe9dc, hairStyle: 'short' },
     };
 
     function loadThreeScript() {
@@ -293,7 +294,7 @@ window.__ModuleLoader__.load({
         s.onload = () => {
           if (window.THREE && window.THREE.WebGLRenderer) { resolve(window.THREE); return; }
           window.__bcThreePromise = null;
-          reject(new Error('3D 引擎脚本已下载但未正确初始化'));
+          reject(new Error('3D 引擎脚本未正确初始化'));
         };
         s.onerror = () => { window.__bcThreePromise = null; reject(new Error('3D 引擎脚本下载失败')); };
         (document.head || document.documentElement).appendChild(s);
@@ -304,182 +305,323 @@ window.__ModuleLoader__.load({
     function makeCanvasTexture(THREE, w, h, drawFn) {
       const c = document.createElement('canvas');
       c.width = w; c.height = h;
-      const g = c.getContext('2d');
-      drawFn(g, w, h);
+      drawFn(c.getContext('2d'), w, h);
       const tex = new THREE.CanvasTexture(c);
-      tex.anisotropy = 4;
+      tex.anisotropy = 8;
       if ('colorSpace' in tex && THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
       return tex;
     }
 
-    function makeLabelSprite(THREE, name, tag) {
-      const tex = makeCanvasTexture(THREE, 320, 88, (g, w, h) => {
-        g.fillStyle = 'rgba(255,255,255,0.96)';
-        g.strokeStyle = '#cbd5e1';
-        g.lineWidth = 3;
+    function makeLabelSprite(THREE, name, tag, isActive = false) {
+      const tex = makeCanvasTexture(THREE, 384, 96, (g, w, h) => {
+        g.fillStyle = isActive ? 'rgba(255,250,235,0.97)' : 'rgba(255,255,255,0.96)';
+        g.strokeStyle = isActive ? '#3b82f6' : '#cbd5e1';
+        g.lineWidth = isActive ? 5 : 3;
         g.beginPath();
-        if (g.roundRect) g.roundRect(4, 4, w - 8, h - 8, 26); else g.rect(4, 4, w - 8, h - 8);
+        if (g.roundRect) g.roundRect(5, 5, w - 10, h - 10, 30); else g.rect(5, 5, w - 10, h - 10);
         g.fill(); g.stroke();
-        g.fillStyle = '#0f172a';
-        g.font = 'bold 34px "PingFang SC", "Microsoft YaHei", sans-serif';
+        g.fillStyle = isActive ? '#1d4ed8' : '#0f172a';
+        g.font = 'bold 36px "PingFang SC", "Microsoft YaHei", sans-serif';
         g.textAlign = 'center'; g.textBaseline = 'middle';
         g.fillText(tag ? `${name} · ${tag}` : name, w / 2, h / 2 + 2);
       });
       const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
       const sp = new THREE.Sprite(mat);
-      sp.scale.set(2.2, 0.6, 1);
+      sp.scale.set(2.45, 0.61, 1);
       sp.renderOrder = 50;
       return sp;
     }
 
-    // Build a detailed 3D chibi figure facing +Z with articulated arms and head group
+    // Code editor texture for monitor screen (draws realistic IDE layout with syntax colors)
+    function drawCodeScreen(THREE, texture, working, isShell, phaseTick) {
+      const c = texture.image;
+      const g = c.getContext('2d');
+      const w = c.width, h = c.height;
+      g.fillStyle = '#111827'; g.fillRect(0, 0, w, h);
+      // Title bar
+      g.fillStyle = '#1f2937'; g.fillRect(0, 0, w, 34);
+      for (let i = 0; i < 3; i++) { g.fillStyle = ['#ef4444', '#fbbf24', '#22c55e'][i]; g.beginPath(); g.arc(20 + i * 20, 17, 6, 0, Math.PI * 2); g.fill(); }
+      g.fillStyle = '#9ca3af'; g.font = 'bold 16px monospace'; g.fillText(isShell ? 'Terminal — npm' : working ? 'agent.ts — Working' : 'workspace', 86, 22);
+      // Sidebar
+      g.fillStyle = '#0b1220'; g.fillRect(0, 34, 44, h - 34);
+      if (working) {
+        const palette = isShell ? ['#4ade80', '#86efac', '#22d3ee'] : ['#60a5fa', '#c084fc', '#34d399', '#fbbf24'];
+        for (let r = 0; r < 13; r++) {
+          const y = 52 + r * 22;
+          if (y > h - 16) break;
+          g.fillStyle = '#475569'; g.font = '12px monospace'; g.fillText(String(r + 1).padStart(2, '0'), 8, y);
+          const indent = ((r * 3 + phaseTick) % 4) * 14;
+          const lineW = 60 + ((r * 37 + phaseTick * 5) % 150);
+          g.fillStyle = palette[r % palette.length];
+          g.fillRect(54 + indent, y - 10, Math.min(lineW, w - 120 - indent), 9);
+          g.fillStyle = 'rgba(226,232,240,0.55)';
+          g.fillRect(54 + indent + lineW + 8, y - 10, 40 + (r * 11) % 50, 9);
+        }
+        if (isShell) {
+          g.fillStyle = '#052e16'; g.fillRect(44, h - 48, w - 44, 48);
+          g.fillStyle = '#4ade80'; g.font = 'bold 16px monospace';
+          g.fillText('> ' + (phaseTick % 2 === 0 ? 'Running build & tests...' : '✓ All checks passed'), 58, h - 18);
+        }
+        // Blinking cursor
+        if (phaseTick % 2 === 0) { g.fillStyle = '#ffffff'; g.fillRect(w * 0.58, h - 64, 10, 14); }
+      } else {
+        g.fillStyle = '#334155'; g.font = '18px sans-serif';
+        g.fillText('Standby · Ready for task', 70, h / 2);
+      }
+      texture.needsUpdate = true;
+    }
+
+    function buildDeskProps3D(THREE, g, woodTopY) {
+      const std = (c, r = 0.5) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: 0.05 });
+      // Stack of 2 books on desk left
+      const b1 = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.08, 0.32), std(0x3b82f6));
+      b1.position.set(-0.95, woodTopY + 0.04, 0.78); b1.castShadow = true; g.add(b1);
+      const b2 = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.07, 0.28), std(0xef4444));
+      b2.position.set(-0.95, woodTopY + 0.115, 0.78); b2.rotation.y = 0.2; b2.castShadow = true; g.add(b2);
+
+      // Coffee mug (lathe body + handle torus) with coffee surface
+      const mug = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.08, 0.18, 18), std(0xffffff, 0.3));
+      mug.position.set(0.92, woodTopY + 0.09, 0.82); mug.castShadow = true; g.add(mug);
+      const coffee = new THREE.Mesh(new THREE.CircleGeometry(0.078, 16), std(0x4a2511, 0.2));
+      coffee.rotation.x = -Math.PI / 2; coffee.position.set(0.92, woodTopY + 0.175, 0.82); g.add(coffee);
+      const handle = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.015, 8, 14), std(0xffffff, 0.3));
+      handle.position.set(1.01, woodTopY + 0.09, 0.82); g.add(handle);
+
+      // Desk lamp (base + curved stem + shade + warm glowing bulb)
+      const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.15, 0.04, 16), std(0x334155, 0.3));
+      lampBase.position.set(-1.05, woodTopY + 0.02, 1.28); g.add(lampBase);
+      const lampStem = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.65, 8), std(0x475569, 0.3));
+      lampStem.position.set(-1.05, woodTopY + 0.34, 1.28); lampStem.rotation.z = -0.25; g.add(lampStem);
+      const lampShade = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.2, 18, 1, true), new THREE.MeshStandardMaterial({ color: 0xf59e0b, side: THREE.DoubleSide, roughness: 0.4 }));
+      lampShade.position.set(-0.98, woodTopY + 0.64, 1.28); lampShade.rotation.z = -0.3; g.add(lampShade);
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfff3c4 }));
+      bulb.position.set(-0.97, woodTopY + 0.59, 1.28); g.add(bulb);
+
+      // Pen holder with colorful pens
+      const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.05, 0.14, 12), std(0x64748b));
+      cup.position.set(1.05, woodTopY + 0.07, 1.25); g.add(cup);
+      for (let p = 0; p < 3; p++) {
+        const pen = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.2, 6), std([0xef4444, 0x3b82f6, 0xfacc15][p]));
+        pen.position.set(1.05 + (p - 1) * 0.022, woodTopY + 0.15, 1.25); pen.rotation.z = (p - 1) * 0.2; g.add(pen);
+      }
+    }
+
+    // Build HQ 3D chibi figure with hair styles, shoes, hoodie, facial details & articulated arms
     function buildChibi3D(THREE, brand) {
       const pal = CHIBI_3D_PAL[brand] || CHIBI_3D_PAL.custom;
       const root = new THREE.Group();
-      const mat = (color, rough = 0.55) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0.04 });
+      const mat = (c, r = 0.48) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: 0.03 });
 
-      // Torso (capsule)
-      const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 0.22, 8, 18), mat(pal.body));
-      torso.position.set(0, 0.36, 0);
-      torso.scale.set(1.1, 1, 0.9);
+      // Legs & cute shoes (seated, sticking out from chair front toward desk +Z)
+      const shoeMat = mat(0x2b2d42, 0.35);
+      const pantsMat = mat(0x334155, 0.65);
+      for (const sx of [-0.16, 0.16]) {
+        const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.2, 6, 12), pantsMat);
+        leg.rotation.x = Math.PI / 2.2;
+        leg.position.set(sx, 0.08, 0.2);
+        leg.castShadow = true;
+        root.add(leg);
+        const shoe = new THREE.Mesh(new THREE.SphereGeometry(0.1, 16, 12), shoeMat);
+        shoe.position.set(sx, 0.05, 0.38);
+        shoe.scale.set(1, 0.72, 1.45);
+        shoe.castShadow = true;
+        root.add(shoe);
+      }
+
+      // Hoodie torso
+      const bodyMat = mat(pal.body, 0.55);
+      const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.3, 0.24, 10, 22), bodyMat);
+      torso.position.set(0, 0.4, 0);
+      torso.scale.set(1.08, 1, 0.92);
       torso.castShadow = true;
       root.add(torso);
-      // Collar / trim
-      const collar = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.035, 8, 24), mat(pal.trim));
-      collar.rotation.x = Math.PI / 2;
-      collar.position.set(0, 0.58, 0.03);
-      root.add(collar);
+      // Hoodie front pocket
+      const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 0.08), mat(pal.body, 0.65));
+      pocket.position.set(0, 0.32, 0.26);
+      root.add(pocket);
+      // Hoodie strings / drawstrings
+      for (const sx of [-0.07, 0.07]) {
+        const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.14, 6), mat(pal.trim, 0.4));
+        cord.position.set(sx, 0.5, 0.28);
+        root.add(cord);
+      }
+      // Collar ribbon bowtie
+      const tie = new THREE.Mesh(new THREE.OctahedronGeometry(0.06, 0), mat(pal.trim, 0.3));
+      tie.position.set(0, 0.57, 0.28); tie.scale.set(1.2, 0.9, 0.5); root.add(tie);
 
-      // Head group (pivots at neck)
+      // Head group
       const head = new THREE.Group();
-      head.position.set(0, 0.62, 0);
+      head.position.set(0, 0.64, 0);
       root.add(head);
-      const skinMat = mat(pal.skin, 0.42);
-      const face = new THREE.Mesh(new THREE.SphereGeometry(0.5, 36, 28), skinMat);
+      const skinMat = mat(pal.skin, 0.38);
+      const face = new THREE.Mesh(new THREE.SphereGeometry(0.5, 40, 32), skinMat);
       face.position.set(0, 0.44, 0);
-      face.scale.set(1.06, 0.96, 0.98);
+      face.scale.set(1.08, 0.97, 0.98);
       face.castShadow = true;
       head.add(face);
 
-      // Hair hemisphere cap (phiLength full, thetaLength = 0.45*PI so stops at hairline above eyes)
-      const hairMat = mat(pal.hair, 0.5);
-      const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.53, 32, 20, 0, Math.PI * 2, 0, Math.PI * 0.45), hairMat);
+      // Ears (cute small skin ears)
+      for (const sx of [-1, 1]) {
+        const ear = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 10), skinMat);
+        ear.position.set(sx * 0.52, 0.42, -0.02);
+        head.add(ear);
+      }
+
+      const hairMat = mat(pal.hair, 0.45);
+      // Back hair volume (shape depends on hairstyle)
+      if (pal.hairStyle === 'long' || pal.hairStyle === 'pigtails') {
+        const longBack = new THREE.Mesh(new THREE.CapsuleGeometry(0.46, 0.45, 10, 24), hairMat);
+        longBack.position.set(0, 0.16, -0.14);
+        longBack.scale.set(1.1, 1, 0.72);
+        longBack.castShadow = true;
+        head.add(longBack);
+      } else {
+        const bob = new THREE.Mesh(new THREE.SphereGeometry(0.52, 28, 20), hairMat);
+        bob.position.set(0, 0.36, -0.12);
+        bob.scale.set(1.1, 0.98, 0.9);
+        head.add(bob);
+      }
+      // Hair cap hemisphere above forehead
+      const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.545, 36, 24, 0, Math.PI * 2, 0, Math.PI * 0.44), hairMat);
       hairCap.position.set(0, 0.46, -0.04);
-      hairCap.rotation.x = -0.22; // tilt back so forehead shows
+      hairCap.rotation.x = -0.22;
       hairCap.castShadow = true;
       head.add(hairCap);
-      // Back hair bob (for fuller 3D silhouette behind head)
-      const backHair = new THREE.Mesh(new THREE.SphereGeometry(0.51, 24, 18), hairMat);
-      backHair.position.set(0, 0.38, -0.14);
-      backHair.scale.set(1.08, 0.98, 0.86);
-      head.add(backHair);
 
-      // Bangs tufts (3 small rounded cones on front forehead above eyes)
-      for (const bx of [-0.17, 0, 0.17]) {
-        const tuft = new THREE.Mesh(new THREE.SphereGeometry(0.13, 16, 12), hairMat);
-        tuft.position.set(bx, 0.68, 0.36 - Math.abs(bx) * 0.25);
-        tuft.scale.set(1.1, 0.85, 0.7);
-        head.add(tuft);
+      // 5 sculpted bangs across forehead
+      for (let i = -2; i <= 2; i++) {
+        const bang = new THREE.Mesh(new THREE.SphereGeometry(0.13, 16, 12), hairMat);
+        bang.position.set(i * 0.15, 0.68 - Math.abs(i) * 0.015, 0.36 - Math.abs(i) * 0.03);
+        bang.scale.set(1.1, 0.95, 0.65);
+        bang.rotation.z = -i * 0.14;
+        head.add(bang);
+      }
+      // Side locks framing face
+      for (const sx of [-1, 1]) {
+        const lock = new THREE.Mesh(new THREE.CapsuleGeometry(0.07, 0.24, 6, 10), hairMat);
+        lock.position.set(sx * 0.48, 0.4, 0.18);
+        lock.rotation.z = sx * 0.1;
+        head.add(lock);
       }
 
-      // Eyes (dark glossy spheres placed on surface z ~ 0.46)
-      const eyeMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.15, metalness: 0.1 });
+      // Big expressive glossy eyes with eyelashes & 2 highlights
+      const eyeMat = new THREE.MeshStandardMaterial({ color: 0x172033, roughness: 0.12, metalness: 0.12 });
+      const irisMat = new THREE.MeshStandardMaterial({ color: pal.accent, roughness: 0.2 });
       const whiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-      for (const ex of [-0.18, 0.18]) {
-        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.06, 16, 12), eyeMat);
-        eye.position.set(ex, 0.42, 0.455);
-        eye.scale.set(0.95, 1.3, 0.55);
+      for (const ex of [-0.19, 0.19]) {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.064, 20, 16), eyeMat);
+        eye.position.set(ex, 0.41, 0.46);
+        eye.scale.set(0.92, 1.32, 0.5);
         head.add(eye);
-        const gl = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 8), whiteMat);
-        gl.position.set(ex + 0.018, 0.45, 0.49);
-        head.add(gl);
+        const iris = new THREE.Mesh(new THREE.SphereGeometry(0.038, 12, 10), irisMat);
+        iris.position.set(ex, 0.395, 0.487);
+        iris.scale.set(1, 1.1, 0.3);
+        head.add(iris);
+        const gl1 = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 8), whiteMat);
+        gl1.position.set(ex + 0.018, 0.445, 0.495); head.add(gl1);
+        const gl2 = new THREE.Mesh(new THREE.SphereGeometry(0.011, 8, 6), whiteMat);
+        gl2.position.set(ex - 0.016, 0.39, 0.492); head.add(gl2);
       }
-      // Rosy cheeks
-      const blushMat = new THREE.MeshStandardMaterial({ color: 0xfb7185, roughness: 0.8, transparent: true, opacity: 0.55 });
-      for (const cx of [-0.29, 0.29]) {
+      // Blush
+      const blushMat = new THREE.MeshStandardMaterial({ color: 0xfb7185, roughness: 0.85, transparent: true, opacity: 0.52 });
+      for (const bx of [-0.3, 0.3]) {
         const b = new THREE.Mesh(new THREE.SphereGeometry(0.058, 12, 10), blushMat);
-        b.position.set(cx, 0.33, 0.4);
-        b.scale.set(1.1, 0.6, 0.35);
+        b.position.set(bx, 0.32, 0.405);
+        b.scale.set(1.15, 0.6, 0.32);
         head.add(b);
       }
-      // Mouth (small smile torus arc)
-      const mouth = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.01, 6, 14, Math.PI), new THREE.MeshBasicMaterial({ color: 0xbe123c }));
-      mouth.position.set(0, 0.33, 0.48);
-      mouth.rotation.z = Math.PI;
+      // Smile mouth (cat-mouth 3 arc curves)
+      const mouthCurve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(-0.05, 0.33, 0.482), new THREE.Vector3(0, 0.28, 0.492), new THREE.Vector3(0.05, 0.33, 0.482));
+      const mouth = new THREE.Mesh(new THREE.TubeGeometry(mouthCurve, 12, 0.009, 6, false), new THREE.MeshBasicMaterial({ color: 0x9f1239 }));
       head.add(mouth);
 
-      // Brand accessories (3D geometry)
-      if (pal.accessory === 'maid') {
-        // Whale fins on sides + white maid headband arc
+      // Brand-specific 3D hairstyles & iconic accessories
+      if (pal.hairStyle === 'pigtails') {
+        // DeepSeek whale twin-tails + maid headband + whale tail back accessory
         for (const sx of [-1, 1]) {
-          const fin = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 12), hairMat);
-          fin.position.set(sx * 0.55, 0.45, -0.02);
-          fin.scale.set(0.4, 1.2, 0.9);
-          fin.rotation.z = sx * -0.55;
-          head.add(fin);
+          const tail = new THREE.Group();
+          const tp = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.36, 8, 14), hairMat);
+          tp.position.set(0, -0.2, 0); tp.rotation.z = sx * -0.3; tp.castShadow = true; tail.add(tp);
+          const ribbon = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.03, 8, 16), mat(0xffffff));
+          ribbon.rotation.x = Math.PI / 2; tail.add(ribbon);
+          tail.position.set(sx * 0.54, 0.52, -0.14);
+          head.add(tail);
         }
-        const band = new THREE.Mesh(new THREE.TorusGeometry(0.52, 0.045, 8, 24, Math.PI), mat(0xffffff));
-        band.position.set(0, 0.48, -0.02);
-        band.rotation.x = -0.3;
-        head.add(band);
-      } else if (pal.accessory === 'bow') {
+        // White ruffled maid headband
+        for (let i = -4; i <= 4; i++) {
+          const ruffle = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), mat(0xffffff, 0.3));
+          const a = i * 0.18;
+          ruffle.position.set(Math.sin(a) * 0.51, 0.48 + Math.cos(a) * 0.5, 0.05);
+          head.add(ruffle);
+        }
+        // Little blue whale ornament on hair side
+        const whale = new THREE.Mesh(new THREE.SphereGeometry(0.09, 14, 10), mat(0x93c5fd));
+        whale.position.set(-0.38, 0.82, 0.15); whale.scale.set(1.3, 0.8, 0.6); head.add(whale);
+      } else if (brand === 'claude') {
         const bow = new THREE.Group();
         for (const sx of [-1, 1]) {
-          const wing = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.18, 12), mat(0xffffff));
-          wing.rotation.z = sx * Math.PI / 2;
-          wing.position.set(sx * 0.09, 0, 0);
-          bow.add(wing);
+          const w = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.2, 14), mat(0xfff7ed, 0.35));
+          w.rotation.z = sx * Math.PI / 2; w.position.set(sx * 0.1, 0, 0); bow.add(w);
         }
-        bow.position.set(0.32, 0.86, 0.12);
-        head.add(bow);
-      } else if (pal.accessory === 'leaf') {
-        const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10), mat(0x4ade80));
-        leaf.position.set(0.22, 0.95, 0);
-        leaf.scale.set(0.5, 1.3, 0.4);
-        leaf.rotation.z = -0.5;
-        head.add(leaf);
-      } else if (pal.accessory === 'star') {
-        const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), new THREE.MeshStandardMaterial({ color: 0xffd86b, roughness: 0.25, metalness: 0.3 }));
-        star.position.set(0.34, 0.86, 0.18);
-        star.scale.set(1, 1.3, 0.5);
-        head.add(star);
-      } else if (pal.accessory === 'headphone') {
-        const band = new THREE.Mesh(new THREE.TorusGeometry(0.52, 0.03, 8, 24, Math.PI), mat(0x111827, 0.3));
-        band.position.set(0, 0.44, 0);
-        head.add(band);
+        const knot = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), mat(pal.accent)); bow.add(knot);
+        bow.position.set(0.3, 0.88, 0.15); bow.rotation.z = 0.2; head.add(bow);
+      } else if (brand === 'gemini') {
         for (const sx of [-1, 1]) {
-          const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.09, 16), mat(0x1f2937, 0.3));
-          cup.rotation.z = Math.PI / 2;
-          cup.position.set(sx * 0.53, 0.44, 0);
-          head.add(cup);
+          const bun = new THREE.Mesh(new THREE.SphereGeometry(0.18, 18, 14), hairMat);
+          bun.position.set(sx * 0.48, 0.8, -0.08); bun.castShadow = true; head.add(bun);
         }
-      } else if (pal.accessory === 'moon') {
-        const moon = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.026, 8, 16, Math.PI * 1.4), mat(pal.trim, 0.3));
-        moon.position.set(0.32, 0.85, 0.2);
-        head.add(moon);
-      } else if (pal.accessory === 'cloud') {
-        const cloud = new THREE.Group();
-        for (const [cx, cr] of [[-0.08, 0.065], [0.03, 0.085], [0.12, 0.06]]) {
-          const puff = new THREE.Mesh(new THREE.SphereGeometry(cr, 12, 10), mat(0xffffff));
-          puff.position.set(cx, 0, 0);
-          cloud.add(puff);
+        const starShape = new THREE.Shape();
+        for (let i = 0; i < 10; i++) {
+          const r = i % 2 === 0 ? 0.11 : 0.048, a = (i / 10) * Math.PI * 2 - Math.PI / 2;
+          if (i === 0) starShape.moveTo(Math.cos(a) * r, Math.sin(a) * r); else starShape.lineTo(Math.cos(a) * r, Math.sin(a) * r);
         }
-        cloud.position.set(0.3, 0.86, 0.18);
-        head.add(cloud);
+        starShape.closePath();
+        const star = new THREE.Mesh(new THREE.ExtrudeGeometry(starShape, { depth: 0.03, bevelEnabled: true, bevelSize: 0.01, bevelThickness: 0.01 }), mat(0xffd86b, 0.25));
+        star.position.set(0.3, 0.72, 0.42); head.add(star);
+      } else if (brand === 'chatgpt') {
+        for (let i = 0; i < 2; i++) {
+          const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 10), mat(0x4ade80, 0.3));
+          leaf.position.set(0.16 + i * 0.1, 0.94 + i * 0.04, 0.05); leaf.scale.set(0.45, 1.3, 0.35); leaf.rotation.z = -0.5 + i * 1.0; head.add(leaf);
+        }
+      } else if (brand === 'kimi') {
+        const moon = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.03, 8, 18, Math.PI * 1.45), mat(0xfef08a, 0.25));
+        moon.position.set(0.32, 0.8, 0.26); moon.rotation.z = 0.5; head.add(moon);
+      } else if (brand === 'qwen') {
+        const pt = new THREE.Group();
+        const pony = new THREE.Mesh(new THREE.CapsuleGeometry(0.12, 0.4, 8, 16), hairMat);
+        pony.position.set(0, -0.22, -0.06); pony.rotation.x = -0.3; pony.castShadow = true; pt.add(pony);
+        pt.position.set(0.12, 0.95, -0.22); pt.rotation.z = -0.25; head.add(pt);
+        // Cloud hairpin
+        for (const [cx, cr] of [[-0.06, 0.05], [0.03, 0.068], [0.1, 0.05]]) {
+          const puff = new THREE.Mesh(new THREE.SphereGeometry(cr, 10, 8), mat(0xffffff, 0.3));
+          puff.position.set(-0.26 + cx, 0.85, 0.28); head.add(puff);
+        }
+      } else if (brand === 'grok') {
+        const hb = new THREE.Mesh(new THREE.TorusGeometry(0.53, 0.035, 10, 28, Math.PI), mat(0x111827, 0.3));
+        hb.position.set(0, 0.44, 0); head.add(hb);
+        for (const sx of [-1, 1]) {
+          const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.1, 18), mat(0x1f2937, 0.3));
+          cup.rotation.z = Math.PI / 2; cup.position.set(sx * 0.54, 0.44, 0); head.add(cup);
+          const ring = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.015, 8, 18), mat(0xa3e635, 0.2));
+          ring.rotation.y = Math.PI / 2; ring.position.set(sx * 0.595, 0.44, 0); head.add(ring);
+        }
       }
 
-      // Articulated arms (pivot at shoulder, extend toward +Z desk)
+      // Articulated arms with shoulder sleeves & hands
       const armL = new THREE.Group(), armR = new THREE.Group();
-      armL.position.set(-0.3, 0.5, 0.06);
-      armR.position.set(0.3, 0.5, 0.06);
+      armL.position.set(-0.32, 0.5, 0.06);
+      armR.position.set(0.32, 0.5, 0.06);
       for (const [grp, sx] of [[armL, -1], [armR, 1]]) {
-        const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.26, 6, 12), mat(pal.body));
-        sleeve.rotation.x = Math.PI / 2.5;
-        sleeve.position.set(sx * 0.02, -0.04, 0.16);
+        const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 10), bodyMat);
+        grp.add(shoulder);
+        const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.26, 8, 14), bodyMat);
+        sleeve.rotation.x = Math.PI / 2.4;
+        sleeve.position.set(sx * 0.03, -0.05, 0.17);
         sleeve.castShadow = true;
         grp.add(sleeve);
-        const hand = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 10), skinMat);
-        hand.position.set(sx * 0.04, -0.12, 0.3);
+        const hand = new THREE.Mesh(new THREE.SphereGeometry(0.08, 16, 12), skinMat);
+        hand.position.set(sx * 0.04, -0.13, 0.32);
+        hand.scale.set(1, 0.85, 1.1);
         hand.castShadow = true;
         grp.add(hand);
         root.add(grp);
@@ -488,18 +630,18 @@ window.__ModuleLoader__.load({
       return { root, head, armL, armR };
     }
 
-    // Origami paper plane 3D mesh
     function buildPaperPlane3D(THREE) {
       const g = new THREE.Group();
       const geo = new THREE.BufferGeometry();
-      const L = 0.42, S = 0.3;
+      const L = 0.55, S = 0.38;
       const verts = new Float32Array([
-        0, 0.04, L,   -S, 0, -L,   0, 0.15, -L * 0.8,
-        0, 0.04, L,    0, 0.15, -L * 0.8,   S, 0, -L,
+        0, 0.05, L,  -S, 0, -L,   0, 0.2, -L * 0.85,
+        0, 0.05, L,   0, 0.2, -L * 0.85,  S, 0, -L,
+        0, 0.05, L,   0, 0.2, -L * 0.85,  0, 0.0, -L * 0.9,
       ]);
       geo.setAttribute('position', new THREE.BufferAttribute(verts, 3));
       geo.computeVertexNormals();
-      const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0xffffff, side: THREE.DoubleSide, roughness: 0.6 }));
+      const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0xffffff, side: THREE.DoubleSide, roughness: 0.4 }));
       mesh.castShadow = true;
       g.add(mesh);
       return g;
@@ -529,6 +671,9 @@ window.__ModuleLoader__.load({
           renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
           renderer.shadowMap.enabled = true;
           renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+          if (THREE.ACESFilmicToneMapping) renderer.toneMapping = THREE.ACESFilmicToneMapping;
+          renderer.toneMappingExposure = 1.12;
+          if (THREE.SRGBColorSpace) renderer.outputColorSpace = THREE.SRGBColorSpace;
           mount.innerHTML = '';
           mount.appendChild(renderer.domElement);
 
@@ -536,9 +681,9 @@ window.__ModuleLoader__.load({
           scene.background = new THREE.Color(0xeef2f6);
 
           // Top-down roof view camera (isometric-ish from above)
-          const frustum = 14;
+          const frustum = 14.8;
           const camera = new THREE.OrthographicCamera(-frustum * (W / H) / 2, frustum * (W / H) / 2, frustum / 2, -frustum / 2, 0.1, 200);
-          const camState = { azimuth: 0.0, elevation: 0.88, dist: 22, target: new THREE.Vector3(0, 0.5, 0) };
+          const camState = { azimuth: 0.12, elevation: 0.74, dist: 23, target: new THREE.Vector3(0, 0.6, 0) };
           const applyCam = () => {
             const { azimuth, elevation, dist, target } = camState;
             camera.position.set(target.x + Math.sin(azimuth) * Math.cos(elevation) * dist, target.y + Math.sin(elevation) * dist, target.z + Math.cos(azimuth) * Math.cos(elevation) * dist);
@@ -547,13 +692,13 @@ window.__ModuleLoader__.load({
           applyCam();
 
           // Lighting: hemisphere + warm directional sunlight with soft shadows
-          scene.add(new THREE.AmbientLight(0xffffff, 0.55));
-          const hemi = new THREE.HemisphereLight(0xffffff, 0xd6c7b2, 0.55);
+          scene.add(new THREE.AmbientLight(0xfff7ed, 0.42));
+          const hemi = new THREE.HemisphereLight(0xffffff, 0xe8d5b7, 0.85);
           scene.add(hemi);
-          const sun = new THREE.DirectionalLight(0xfff6e8, 1.25);
+          const sun = new THREE.DirectionalLight(0xfff2dd, 1.65);
           sun.position.set(8, 18, 10);
           sun.castShadow = true;
-          sun.shadow.mapSize.set(2048, 2048);
+          sun.shadow.mapSize.set(4096, 4096); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02;
           sun.shadow.camera.left = -16; sun.shadow.camera.right = 16;
           sun.shadow.camera.top = 16; sun.shadow.camera.bottom = -16;
           sun.shadow.camera.far = 60;
@@ -632,6 +777,33 @@ window.__ModuleLoader__.load({
             scene.add(g);
           };
           makePlant(-10.4, -8.3); makePlant(10.4, -8.3); makePlant(-10.4, 8.3); makePlant(10.4, 8.3);
+          // Corkboard with colorful sticky notes on back wall
+          const cork = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.8, 0.08), new THREE.MeshStandardMaterial({ color: 0xc48a56, roughness: 0.95 }));
+          cork.position.set(-7.2, 2.4, -9.75); scene.add(cork);
+          for (let ni = 0; ni < 6; ni++) {
+            const note = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.62), new THREE.MeshStandardMaterial({ color: [0xfef08a, 0xfbcfe8, 0xbbf7d0, 0xbfdbfe, 0xfed7aa, 0xfef08a][ni] }));
+            note.position.set(-8.2 + (ni % 3) * 1.0, 2.7 - Math.floor(ni / 3) * 0.7, -9.7);
+            note.rotation.z = (ni % 2 === 0 ? 0.08 : -0.06);
+            scene.add(note);
+          }
+          // Wall clock with hands on back wall right
+          const clockFace = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.08, 32), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 }));
+          clockFace.rotation.x = Math.PI / 2; clockFace.position.set(7.4, 2.5, -9.78); scene.add(clockFace);
+          const rim = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.05, 12, 32), new THREE.MeshStandardMaterial({ color: 0x334155 }));
+          rim.position.set(7.4, 2.5, -9.74); scene.add(rim);
+          const handM = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.48, 0.02), new THREE.MeshBasicMaterial({ color: 0x1e293b }));
+          handM.position.set(7.4, 2.5, -9.72); handM.geometry.translate(0, 0.22, 0); scene.add(handM);
+          // Frame poster
+          const poster = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.8, 0.06), new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.5 }));
+          poster.position.set(9.6, 2.5, -9.78); scene.add(poster);
+          const posterIn = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 2.5), new THREE.MeshStandardMaterial({ color: 0x60a5fa }));
+          posterIn.position.set(9.6, 2.5, -9.74); scene.add(posterIn);
+          // Window curtains on side wall
+          for (const cz of [-5.5, 3.5]) {
+            const curtain = new THREE.Mesh(new THREE.BoxGeometry(0.25, 2.6, 1.8), new THREE.MeshStandardMaterial({ color: 0x93c5fd, roughness: 0.8 }));
+            curtain.position.set(-11.65, 1.5, cz); curtain.castShadow = true; scene.add(curtain);
+          }
+
 
           // Workstations map
           let stations = [];
@@ -640,10 +812,11 @@ window.__ModuleLoader__.load({
             stations = [];
             const n = members.length;
             const rowCounts = layoutOfficeRows(Math.max(1, n));
-            const groupSpacingX = 4.1, rowSpacingZ = 4.0;
-            // Center the rows vertically in room
+            const groupSpacingX = 4.4, rowSpacingZ = 4.1;
             const totalRows = rowCounts.length;
             const rowZ = (rIdx) => (rIdx - (totalRows - 1) / 2) * rowSpacingZ;
+            // stationYaw rotates desk+character so character sits at back-left facing camera-ish (+Z rotated by stationYaw)
+            const stationYaw = 0.42;
 
             let idx = 0;
             rowCounts.forEach((cnt, rIdx) => {
@@ -654,56 +827,85 @@ window.__ModuleLoader__.load({
                 const g = new THREE.Group();
                 const sx = startX + c * groupSpacingX, sz = rowZ(rIdx);
                 g.position.set(sx, 0, sz);
+                g.rotation.y = stationYaw; // rotate whole station so chibi faces camera 3/4 view (sees cute face + glowing screen side!)
 
-                // Desk (oak wood)
-                const woodMat = new THREE.MeshStandardMaterial({ color: 0xd9a066, roughness: 0.6 });
-                const top = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.12, 1.5), woodMat);
+                // Rounded oak desk with edge trim & legs
+                const woodMat = new THREE.MeshStandardMaterial({ color: 0xdca870, roughness: 0.52 });
+                const top = new THREE.Mesh(new THREE.BoxGeometry(2.85, 0.12, 1.55), woodMat);
                 top.position.set(0, 0.95, 1.05); top.castShadow = true; top.receiveShadow = true; g.add(top);
-                for (const [lx, lz] of [[-1.2, 0.4], [1.2, 0.4], [-1.2, 1.7], [1.2, 1.7]]) {
-                  const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.92, 0.1), new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.7 }));
+                const edgeTrim = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.05, 1.6), new THREE.MeshStandardMaterial({ color: 0xb87a3d, roughness: 0.6 }));
+                edgeTrim.position.set(0, 0.9, 1.05); g.add(edgeTrim);
+                for (const [lx, lz] of [[-1.25, 0.4], [1.25, 0.4], [-1.25, 1.7], [1.25, 1.7]]) {
+                  const leg = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.92, 0.11), new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.65 }));
                   leg.position.set(lx, 0.46, lz); leg.castShadow = true; g.add(leg);
                 }
-                // Monitor (screen faces -Z toward character)
-                const monBack = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.82, 0.09), new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4 }));
-                monBack.position.set(0, 1.52, 1.35); monBack.rotation.x = -0.1; monBack.castShadow = true; g.add(monBack);
-                const scrMat = new THREE.MeshStandardMaterial({ color: 0x60a5fa, emissive: 0x1d4ed8, emissiveIntensity: 0.4, roughness: 0.3 });
-                const scr = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.68), scrMat);
-                scr.position.set(0, 1.52, 1.302); scr.rotation.y = Math.PI; scr.rotation.x = 0.1; g.add(scr);
-                const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.06, 0.35, 10), new THREE.MeshStandardMaterial({ color: 0x475569 }));
-                stand.position.set(0, 1.14, 1.35); g.add(stand);
-                const base = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.04, 0.3), new THREE.MeshStandardMaterial({ color: 0x475569 }));
-                base.position.set(0, 1.03, 1.35); g.add(base);
-                // Keyboard
-                const kb = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.05, 0.32), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 }));
-                kb.position.set(0, 1.03, 0.92); g.add(kb);
-                // Chair
-                const seat = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.1, 1.0), new THREE.MeshStandardMaterial({ color: 0x475569 }));
-                seat.position.set(0, 0.45, -0.15); seat.castShadow = true; g.add(seat);
-                const backrest = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.05, 0.1), new THREE.MeshStandardMaterial({ color: 0x475569 }));
-                backrest.position.set(0, 1.0, -0.62); backrest.castShadow = true; g.add(backrest);
+                // Desk mat (felt pad)
+                const pad = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.015, 0.72), new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.9 }));
+                pad.position.set(0, 1.015, 0.95); g.add(pad);
 
-                // Chibi worker
+                // Monitor placed to the RIGHT of character center so face never hidden, angled so camera sees glowing screen too!
+                const monGroup = new THREE.Group();
+                monGroup.position.set(0.52, 0.96, 1.28);
+                monGroup.rotation.y = -0.52; // screen faces left-front toward both character & camera!
+                const monBack = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.88, 0.09), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.2 }));
+                monBack.position.set(0, 0.5, 0.05); monBack.castShadow = true; monGroup.add(monBack);
+                // Code screen on +Z of monitor (facing toward -Z after monGroup yaw? Let's place screen plane facing +Z of monGroup at z=+0.101 and orient monGroup so +Z points toward character(-Z) AND camera)
+                // Actually place screen facing +Z local of monitor, and rotate monGroup by Math.PI - 0.45 so screen faces back-left toward character & partly toward camera:
+                monGroup.rotation.y = Math.PI - 0.55;
+                const codeTex = makeCanvasTexture(THREE, 512, 320, () => {});
+                drawCodeScreen(THREE, codeTex, false, false, 0);
+                const scrMat = new THREE.MeshStandardMaterial({ map: codeTex, emissive: 0xffffff, emissiveMap: codeTex, emissiveIntensity: 0.55, roughness: 0.25 });
+                const scr = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.78), scrMat);
+                scr.position.set(0, 0.5, 0.098); monGroup.add(scr);
+                // Camera sees back of monitor when character faces +Z? To let camera ALSO see screen, add a second display glow on back or tilt monitor sideways!
+                // Put monitor rotated perpendicular (yaw = Math.PI * 0.62) on side of desk -> screen faces diagonally toward character AND side camera!
+                monGroup.rotation.y = Math.PI * 0.68;
+                monGroup.position.set(0.65, 0.96, 1.12);
+                const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.06, 0.32, 12), new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.4, roughness: 0.3 }));
+                stand.position.set(0, 0.1, 0.08); monGroup.add(stand);
+                const mbase = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.04, 0.34), new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.3 }));
+                mbase.position.set(0, -0.04, 0.08); monGroup.add(mbase);
+                g.add(monGroup);
+
+                // Mechanical keyboard with raised keycaps
+                const kb = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.05, 0.34), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.4 }));
+                kb.position.set(-0.05, 1.04, 0.9); kb.rotation.y = 0.12; g.add(kb);
+                const keyMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5 });
+                for (let r = 0; r < 3; r++) {
+                  for (let k = 0; k < 10; k++) {
+                    const key = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.03, 0.065), (r === 0 && k > 7) ? new THREE.MeshStandardMaterial({ color: 0x60a5fa }) : keyMat);
+                    key.position.set(-0.45 + k * 0.085, 0.03, -0.1 + r * 0.09);
+                    kb.add(key);
+                  }
+                }
+                // Mouse
+                const mouse = new THREE.Mesh(new THREE.SphereGeometry(0.08, 14, 10), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3 }));
+                mouse.position.set(0.68, 1.05, 0.92); mouse.scale.set(0.85, 0.5, 1.3); g.add(mouse);
+
+                // Desk props (books, coffee mug, lamp, pens)
+                buildDeskProps3D(THREE, g, 1.01);
+
+                // Chair (office chair with backrest & wheels stem)
+                const chairMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.5 });
+                const seat = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.11, 1.0), chairMat);
+                seat.position.set(0, 0.46, -0.12); seat.castShadow = true; g.add(seat);
+                const backrest = new THREE.Mesh(new THREE.BoxGeometry(1.02, 1.05, 0.11), chairMat);
+                backrest.position.set(0, 1.02, -0.6); backrest.castShadow = true; g.add(backrest);
+                const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.42, 10), new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.6 }));
+                post.position.set(0, 0.22, -0.12); g.add(post);
+
+                // Chibi worker (sitting in chair facing +Z toward desk/keyboard)
                 const chibi = buildChibi3D(THREE, m.brand);
-                chibi.root.position.set(0, 0.35, 0.12);
+                chibi.root.position.set(0, 0.48, -0.05);
                 g.add(chibi.root);
 
-                // Desk physical nameplate (工牌立牌 on desk corner) + floating 3D sprite label
-                const plateTex = makeCanvasTexture(THREE, 256, 96, (ctx, w, h) => {
-                  ctx.fillStyle = '#1e293b'; ctx.fillRect(0, 0, w, h);
-                  ctx.fillStyle = '#ffffff'; ctx.font = 'bold 30px "PingFang SC", "Microsoft YaHei", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-                  ctx.fillText(m.name, w / 2, h / 2);
-                });
-                const plate = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.35, 0.06), new THREE.MeshStandardMaterial({ color: 0xffffff }));
-                plate.position.set(0.85, 1.2, 1.62); plate.rotation.x = -0.25; g.add(plate);
-                const plateFace = new THREE.Mesh(new THREE.PlaneGeometry(0.88, 0.3), new THREE.MeshBasicMaterial({ map: plateTex }));
-                plateFace.position.set(0.85, 1.2, 1.585); plateFace.rotation.y = Math.PI; g.add(plateFace);
-
-                const label = makeLabelSprite(THREE, m.name, botShortTag(m));
-                label.position.set(0, 2.65, 0.1);
+                // Floating 3D name tag sprite
+                const label = makeLabelSprite(THREE, m.name, botShortTag(m), false);
+                label.position.set(0, 2.95, 0.1);
                 g.add(label);
 
                 scene.add(g);
-                stations.push({ botId: m.id, name: m.name, group: g, chibi, scrMat, x: sx, z: sz, label, screenStatus: '' });
+                stations.push({ botId: m.id, name: m.name, group: g, chibi, scrMat, codeTex, lastTick: -1, x: sx, z: sz, label });
               }
             });
             return rowCounts;
@@ -810,14 +1012,13 @@ window.__ModuleLoader__.load({
                 s.chibi.head.rotation.y = isThink ? Math.sin(t * 2.2) * 0.22 : Math.sin(t * 4) * 0.05;
                 s.chibi.head.rotation.z = isThink ? Math.sin(t * 1.5) * 0.12 : 0;
                 s.chibi.root.position.y = 0.35 + Math.abs(Math.sin(t * freq * 0.5)) * 0.025;
-                s.scrMat.color.setHex(isShell ? 0x4ade80 : 0x60a5fa);
-                s.scrMat.emissiveIntensity = 0.45 + Math.sin(t * 12) * 0.2;
+                const tick = Math.floor(now / 180);
+                if (s.lastTick !== tick) { s.lastTick = tick; drawCodeScreen(THREE, s.codeTex, true, isShell, tick); }
               } else {
                 s.chibi.armL.rotation.x *= 0.9; s.chibi.armR.rotation.x *= 0.9;
                 s.chibi.head.rotation.y *= 0.92; s.chibi.head.rotation.z *= 0.92;
                 s.chibi.root.position.y = 0.35 + Math.sin(t * 2) * 0.008;
-                s.scrMat.color.setHex(0x94a3b8);
-                s.scrMat.emissiveIntensity = 0.05;
+                if (s.lastTick !== -1) { s.lastTick = -1; drawCodeScreen(THREE, s.codeTex, false, false, 0); }
               }
             }
 
@@ -835,6 +1036,7 @@ window.__ModuleLoader__.load({
               pl.mesh.rotation.z = Math.sin(p * Math.PI * 2) * 0.25;
             }
 
+            if (typeof handM !== 'undefined') handM.rotation.z = -now / 20000;
             renderer.render(scene, camera);
           };
           raf = requestAnimationFrame(animate);
