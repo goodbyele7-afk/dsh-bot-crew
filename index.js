@@ -17,7 +17,7 @@ export function apply(ctx, config = {}) {
   ctx.effect(() => () => engine.dispose(), 'bot-crew: dispose engines & agents');
 
   const iconDir = path.join(HERE, 'assets', 'icons');
-  const h = createHttpHandlers({ store, engine, iconDir, jobs: ctx.get('jobs') });
+  const h = createHttpHandlers({ store, engine, iconDir, jobs: ctx.get('jobs'), assetsDir: path.join(HERE, 'assets') });
   ctx.effect(() => () => h.closeAllStreams(), 'bot-crew: close SSE on unload');
 
   const routes = [
@@ -39,6 +39,8 @@ export function apply(ctx, config = {}) {
     ['task-add', 'POST', 'taskAdd'],
     ['task-update', 'POST', 'taskUpdate'],
     ['export-md', 'POST', 'exportMarkdown'],
+    ['group-avatar', 'POST', 'updateGroupAvatar'],
+    ['file-diff', 'GET', 'fileDiff'],
     ['jobs', 'GET', 'jobsList'],
     ['jobs-kill', 'POST', 'jobsKill'],
     ['queue-prioritize', 'POST', 'queuePrioritize'],
@@ -57,4 +59,10 @@ export function apply(ctx, config = {}) {
     path: `${ROUTE_PREFIX}/icon`,
     handler: h.icon,
   }), 'bot-crew: icon prefix');
+  ctx.effect(() => ctx.webServer.register({
+    kind: 'exact',
+    auth: 'required',
+    path: `${ROUTE_PREFIX}/group-avatar.png`,
+    handler: h.groupAvatarImage,
+  }), 'bot-crew: group avatar image');
 }

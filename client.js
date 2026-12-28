@@ -215,6 +215,24 @@ window.__ModuleLoader__.load({
 .bc-msg, .bc-approval { animation: bcFadeUp .2s cubic-bezier(.2,.8,.2,1) both; }
 .bc-avatar { box-shadow: 0 1px 3px rgba(0,0,0,0.06); transition: transform .16s ease, box-shadow .16s ease; }
 .bc-msg:hover .bc-avatar { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(0,0,0,0.10); }
+.bc-msg { position: relative; }
+.bc-msg-copy { position: absolute; top: -10px; opacity: 0; pointer-events: none; transition: opacity 140ms ease, background 140ms ease; z-index: 5; border: 1px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-secondary); border-radius: 6px; padding: 2px 7px; font-size: 11px; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+.bc-msg[data-self="true"] .bc-msg-copy { right: 8px; }
+.bc-msg[data-self="false"] .bc-msg-copy { left: 44px; }
+.bc-msg:hover .bc-msg-copy { opacity: 1; pointer-events: auto; }
+.bc-msg-copy:hover { color: var(--dsw-alias-brand-primary, #4d6bfe); border-color: var(--dsw-alias-brand-primary, #4d6bfe); }
+.bc-md-inline-code { font-family: Consolas, 'Cascadia Code', monospace; font-size: 12px; background: color-mix(in srgb, var(--dsw-alias-label-primary) 8%, transparent); padding: 1px 5px; border-radius: 5px; }
+.bc-codeblock { margin: 8px 0; border-radius: 10px; overflow: hidden; border: 1px solid var(--dsw-alias-border-l1); background: var(--dsw-alias-bg-base, #1e1e2e); }
+.bc-codeblock-head { display: flex; align-items: center; justify-content: space-between; padding: 5px 10px; background: var(--dsw-alias-bg-layer-2); border-bottom: 1px solid var(--dsw-alias-border-l1); color: var(--dsw-alias-label-secondary); }
+.bc-codeblock-copy { border: none; background: transparent; color: inherit; font-size: 11px; cursor: pointer; padding: 2px 6px; border-radius: 4px; }
+.bc-codeblock-copy:hover { background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-brand-primary, #4d6bfe); }
+.bc-codeblock-pre { margin: 0; padding: 11px 12px; overflow-x: auto; font-family: Consolas, 'Cascadia Code', 'JetBrains Mono', monospace; font-size: 12px; line-height: 1.55; white-space: pre; color: var(--dsw-alias-label-primary); }
+.bc-md-quote { border-left: 3px solid color-mix(in srgb, var(--dsw-alias-brand-primary, #4d6bfe) 45%, transparent); background: color-mix(in srgb, var(--dsw-alias-brand-primary, #4d6bfe) 5%, transparent); padding: 5px 10px; margin: 6px 0; border-radius: 0 6px 6px 0; color: var(--dsw-alias-label-secondary); white-space: pre-wrap; }
+.bc-md-table { border-collapse: collapse; font-size: 12px; width: 100%; }
+.bc-md-table th, .bc-md-table td { border: 1px solid var(--dsw-alias-border-l2); padding: 5px 8px; text-align: left; }
+.bc-md-table th { background: var(--dsw-alias-bg-layer-2); font-weight: 600; }
+.bc-tool[data-status="error"] { border-color: color-mix(in srgb, var(--dsw-alias-state-error-primary, #dc2626) 55%, transparent); color: var(--dsw-alias-state-error-primary, #dc2626); opacity: 1; }
+.bc-tool[data-status="success"] { border-color: color-mix(in srgb, #16a34a 40%, transparent); }
 .bc-bubble { border-radius: 14px; padding: 9px 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.03); }
 .bc-tool { border-style: solid; border-color: color-mix(in srgb, var(--dsw-alias-border-l1) 85%, transparent); opacity: .88; cursor: default; transition: opacity .15s ease; }
 .bc-tool:hover { opacity: 1; }
@@ -285,6 +303,14 @@ window.__ModuleLoader__.load({
     }
 
     // Memoized single message bubble: re-renders ONLY if its own message object or bot metadata changes.
+    function fmtTime(ts) {
+      try { const d = new Date(ts); if (Number.isNaN(d.getTime())) return ''; return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; } catch { return ''; }
+    }
+    function copyTextSafe(text) {
+      try { if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(text); } catch { /* ignore */ }
+      return Promise.resolve();
+    }
+
     const MessageBubble = memoFn(function MessageBubble(props) {
       const { m, botBrand, botName, labels, iconUrl, onApproval, Portal } = props;
       if (m.kind === 'system') {
@@ -300,8 +326,9 @@ window.__ModuleLoader__.load({
         );
       }
       if (m.kind === 'tool') {
-        return h('div', { className: 'bc-tool', title: m.text },
-          `🔧 ${m.senderName || 'Bot'} · ${m.text}`);
+        const stIcon = m.toolStatus === 'error' ? '❌' : m.toolStatus === 'success' ? '✅' : '🔧';
+        return h('div', { className: 'bc-tool', 'data-status': m.toolStatus || 'running', title: m.text },
+          `${stIcon} ${m.senderName || 'Bot'} · ${m.text}`);
       }
       const brand = botBrand || '';
       if (m.kind === 'approval') {
@@ -322,9 +349,17 @@ window.__ModuleLoader__.load({
         );
       }
       const isUser = m.senderType === 'user';
+      const tsLabel = fmtTime(m.ts);
       return h('div', { className: 'bc-msg', 'data-self': isUser ? 'true' : 'false' },
+        h('button', {
+          type: 'button', className: 'bc-msg-copy', title: '复制这条消息',
+          onClick: () => copyTextSafe(m.text || ''),
+        }, '复制'),
         !isUser && h(BrandAvatar, { brand, name: m.senderName || botName, iconUrl }),
         h('div', { className: 'bc-bubble', style: m.kind === 'error' ? { borderColor: 'var(--dsw-alias-state-error-primary, #dc2626)' } : undefined },
+          isUser && Array.isArray(m.attachmentNames) && m.attachmentNames.length > 0 && h('div', { style: { display: 'flex', gap: 5, flexWrap: 'wrap', marginBottom: 6 } },
+            m.attachmentNames.map((an, idx) => h('span', { key: idx, style: { fontSize: 11, background: 'rgba(255,255,255,0.7)', color: '#1e3a8a', borderRadius: 6, padding: '2px 7px' } }, `📎 ${an}`)),
+          ),
           isUser && m.queued && h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, marginBottom: 5, fontSize: 11, color: 'var(--dsw-alias-state-warn-primary, #d97706)' } },
             h('span', null, '⏳ 排队中（本轮结束后自动发送）'),
             props.onPrioritize && h('button', {
@@ -337,8 +372,12 @@ window.__ModuleLoader__.load({
             h('strong', { style: { color: 'var(--dsw-alias-label-primary)' } }, m.senderName || botName || 'Bot'),
             (m.actualModel || m.model) && h('span', { style: m.actualModel && m.model && m.actualModel !== m.model ? { color: 'var(--dsw-alias-state-warn-primary, #d97706)' } : undefined },
               m.actualModel && m.model && m.actualModel !== m.model ? `实际调用:${m.actualModel}（设定:${m.model}）` : m.actualModel || m.model),
+            tsLabel && h('span', { style: { opacity: .6, fontSize: 10.5, marginLeft: 'auto' } }, tsLabel),
           ),
-          m.text,
+          isUser && tsLabel ? h('div', { style: { display: 'flex', alignItems: 'center', gap: 8 } },
+            h('div', { style: { whiteSpace: 'pre-wrap', wordBreak: 'break-word' } }, m.text),
+            h('span', { style: { fontSize: 10, opacity: .5, alignSelf: 'flex-end' } }, tsLabel),
+          ) : (isUser ? m.text : h(RichText, { text: m.text })),
         ),
       );
     });
@@ -368,7 +407,7 @@ window.__ModuleLoader__.load({
                 h('span', null, '回复中…'),
               ),
             ),
-            d.text || '',
+            d.text ? h(RichText, { text: d.text }) : '',
           ),
         );
       }));
@@ -412,12 +451,13 @@ window.__ModuleLoader__.load({
           style: { border: '1px solid var(--dsw-alias-border-l1)', background: 'var(--dsw-alias-bg-layer-2)', color: 'var(--dsw-alias-label-secondary)', borderRadius: 6, padding: '3px 10px', fontSize: 11.5, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 },
           onClick: () => setOpen((v) => !v),
         },
-          h('span', null, '🔧'),
+          h('span', null, group.items.some((i) => i.toolStatus === 'error') ? '❌' : '🔧'),
           h('span', null, `${group.senderName || 'Bot'} 调用了 ${group.count} 次工具（${names}）`),
+          group.items.some((i) => i.toolStatus === 'error') && h('span', { style: { color: 'var(--dsw-alias-state-error-primary, #dc2626)', fontSize: 11 } }, `${group.items.filter((i) => i.toolStatus === 'error').length} 失败`),
           h('span', { style: { opacity: .65 } }, open ? '▾ 收起' : '▸ 展开'),
         ),
         open && h('div', { style: { marginTop: 5, display: 'flex', flexDirection: 'column', gap: 3, paddingLeft: 14, borderLeft: '2px solid var(--dsw-alias-border-l1)' } },
-          group.items.map((it) => h('div', { key: it.id, className: 'bc-tool', style: { animation: 'none', maxWidth: '100%' }, title: it.text }, it.text)),
+          group.items.map((it) => h('div', { key: it.id, className: 'bc-tool', 'data-status': it.toolStatus || 'running', style: { animation: 'none', maxWidth: '100%' }, title: it.text }, `${it.toolStatus === 'error' ? '❌' : it.toolStatus === 'success' ? '✅' : '🔧'} ${it.text}`)),
         ),
       );
     });
@@ -515,6 +555,23 @@ window.__ModuleLoader__.load({
       else { try { window.localStorage?.removeItem('bot-crew:lastActiveRoomId'); } catch { /* ignore */ } }
     }
 
+    function CollapsibleSection({ open, maxHeight = 480, flex = 'none', children }) {
+      return h('div', {
+        style: {
+          display: 'grid',
+          gridTemplateRows: open ? '1fr' : '0fr',
+          opacity: open ? 1 : 0,
+          transition: 'grid-template-rows 240ms cubic-bezier(.2,.8,.2,1), opacity 200ms ease',
+          flex: open ? flex : 'none',
+          minHeight: 0,
+          maxHeight: open ? `${maxHeight}px` : '0px',
+          overflow: 'hidden',
+        },
+      },
+        h('div', { style: { minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column', maxHeight: `${maxHeight}px` } }, children),
+      );
+    }
+
     // Compute context tokens & speed from real last bot reply usage, or live estimates when not yet available.
     function computeRoomMetrics(room) {
       const msgs = (room && room.messages) || [];
@@ -555,7 +612,169 @@ window.__ModuleLoader__.load({
       try { window.localStorage?.setItem(key, String(val)); } catch { /* ignore */ }
     }
 
+    // Lightweight, XSS-safe Markdown parser (pure data -> React elements only, never raw HTML injection)
+    function splitInlineTokens(text) {
+      const s = String(text || '');
+      const out = [];
+      // Tokenize inline code, bold (**...** / __...__), strikethrough (~~...~~) and [label](url)
+      const re = /(`[^`\n]+`)|(\*\*[^*\n]+\*\*|__[^_\n]+__)|(\~\~[^~\n]+\~\~)|(\[[^\]\n]+\]\([^\)\n]+\))/g;
+      let last = 0;
+      let m;
+      while ((m = re.exec(s)) !== null) {
+        if (m.index > last) out.push({ kind: 'text', text: s.slice(last, m.index) });
+        const tok = m[0];
+        if (tok.startsWith('`')) {
+          out.push({ kind: 'code', text: tok.slice(1, -1) });
+        } else if (tok.startsWith('**') || tok.startsWith('__')) {
+          out.push({ kind: 'bold', text: tok.slice(2, -2) });
+        } else if (tok.startsWith('~~')) {
+          out.push({ kind: 'strike', text: tok.slice(2, -2) });
+        } else if (tok.startsWith('[')) {
+          const mm = tok.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
+          const label = mm ? mm[1] : tok;
+          const href = mm ? mm[2].trim() : '';
+          if (/^https?:\/\//i.test(href)) out.push({ kind: 'link', text: label, href });
+          else out.push({ kind: 'text', text: label });
+        }
+        last = re.lastIndex;
+      }
+      if (last < s.length) out.push({ kind: 'text', text: s.slice(last) });
+      return out;
+    }
+
+    function splitMarkdownBlocks(md) {
+      const src = String(md || '').replace(/\r\n/g, '\n');
+      const lines = src.split('\n');
+      const blocks = [];
+      let i = 0;
+      let para = [];
+      const flushPara = () => {
+        if (para.length) { blocks.push({ type: 'para', text: para.join('\n') }); para = []; }
+      };
+      while (i < lines.length) {
+        const line = lines[i];
+        // Fenced code block ```lang ... ```
+        const fence = line.match(/^\s*```(\S*)\s*$/);
+        if (fence) {
+          flushPara();
+          const lang = fence[1] || '';
+          const buf = [];
+          i++;
+          let closed = false;
+          while (i < lines.length) {
+            if (/^\s*```\s*$/.test(lines[i])) { closed = true; i++; break; }
+            buf.push(lines[i]);
+            i++;
+          }
+          blocks.push({ type: 'code', lang, text: buf.join('\n'), closed });
+          continue;
+        }
+        if (!line.trim()) { flushPara(); i++; continue; }
+        // Heading
+        const h = line.match(/^(#{1,4})\s+(.+)$/);
+        if (h) { flushPara(); blocks.push({ type: 'heading', level: h[1].length, text: h[2].trim() }); i++; continue; }
+        // Unordered / ordered list
+        if (/^\s*([-*+]|\d+\.)\s+/.test(line)) {
+          flushPara();
+          const ordered = /^\s*\d+\.\s+/.test(line);
+          const items = [];
+          while (i < lines.length && /^\s*([-*+]|\d+\.)\s+/.test(lines[i])) {
+            items.push(lines[i].replace(/^\s*([-*+]|\d+\.)\s+/, '').trim());
+            i++;
+          }
+          blocks.push({ type: 'list', ordered, items });
+          continue;
+        }
+        // Quote block
+        if (/^\s*>\s?/.test(line)) {
+          flushPara();
+          const buf = [];
+          while (i < lines.length && /^\s*>\s?/.test(lines[i])) { buf.push(lines[i].replace(/^\s*>\s?/, '')); i++; }
+          blocks.push({ type: 'quote', text: buf.join('\n') });
+          continue;
+        }
+        // Simple GFM table: header | ... next line |---|---|
+        if (line.includes('|') && i + 1 < lines.length && /^\s*\|?\s*:?-{3,}/.test(lines[i + 1]) && lines[i + 1].includes('|')) {
+          flushPara();
+          const splitRow = (l) => l.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+          const headers = splitRow(line);
+          i += 2;
+          const rows = [];
+          while (i < lines.length && lines[i].includes('|') && lines[i].trim()) { rows.push(splitRow(lines[i])); i++; }
+          blocks.push({ type: 'table', headers, rows });
+          continue;
+        }
+        // Horizontal rule
+        if (/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(line)) { flushPara(); blocks.push({ type: 'hr' }); i++; continue; }
+        para.push(line);
+        i++;
+      }
+      flushPara();
+      return blocks;
+    }
+
+    function renderInlineTokens(text, keyPrefix = 'k') {
+      return splitInlineTokens(text).map((t, idx) => {
+        const k = `${keyPrefix}-${idx}`;
+        if (t.kind === 'code') return h('code', { key: k, className: 'bc-md-inline-code' }, t.text);
+        if (t.kind === 'bold') return h('strong', { key: k }, t.text);
+        if (t.kind === 'strike') return h('del', { key: k, style: { opacity: .72 } }, t.text);
+        if (t.kind === 'link') return h('a', { key: k, href: t.href, target: '_blank', rel: 'noopener noreferrer', style: { color: 'var(--dsw-alias-brand-primary, #4d6bfe)', textDecoration: 'underline' } }, t.text);
+        return t.text;
+      });
+    }
+
+    const CodeBlock = memoFn(function CodeBlock({ lang, code }) {
+      const [copied, setCopied] = useState(false);
+      const copy = (e) => {
+        e.stopPropagation();
+        try { navigator.clipboard?.writeText(code); } catch { /* ignore */ }
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1600);
+      };
+      return h('div', { className: 'bc-codeblock' },
+        h('div', { className: 'bc-codeblock-head' },
+          h('span', { style: { fontFamily: 'monospace', fontSize: 11, opacity: .8 } }, lang || 'code'),
+          h('button', { type: 'button', className: 'bc-codeblock-copy', onClick: copy }, copied ? '✓ 已复制' : '复制'),
+        ),
+        h('pre', { className: 'bc-codeblock-pre' }, h('code', null, code)),
+      );
+    });
+
+    const RichText = memoFn(function RichText({ text }) {
+      const blocks = useMemo(() => splitMarkdownBlocks(text), [text]);
+      return h('div', { className: 'bc-md' },
+        blocks.map((b, i) => {
+          if (b.type === 'code') return h(CodeBlock, { key: i, lang: b.lang, code: b.text });
+          if (b.type === 'heading') {
+            const sz = b.level === 1 ? 18 : b.level === 2 ? 16 : 14.5;
+            return h('div', { key: i, style: { fontWeight: 700, fontSize: sz, margin: i === 0 ? '0 0 6px' : '12px 0 6px', lineHeight: 1.4 } }, renderInlineTokens(b.text, `h${i}`));
+          }
+          if (b.type === 'list') {
+            return h(b.ordered ? 'ol' : 'ul', { key: i, style: { margin: '5px 0', paddingLeft: '20px', lineHeight: 1.65 } },
+              b.items.map((it, j) => h('li', { key: j, style: { marginBottom: 2 } }, renderInlineTokens(it, `l${i}-${j}`))),
+            );
+          }
+          if (b.type === 'quote') {
+            return h('div', { key: i, className: 'bc-md-quote' }, renderInlineTokens(b.text, `q${i}`));
+          }
+          if (b.type === 'table') {
+            return h('div', { key: i, style: { overflowX: 'auto', margin: '8px 0' } },
+              h('table', { className: 'bc-md-table' },
+                h('thead', null, h('tr', null, b.headers.map((c, j) => h('th', { key: j }, renderInlineTokens(c, `th${i}-${j}`))))),
+                h('tbody', null, b.rows.map((row, r) => h('tr', { key: r }, b.headers.map((_, c) => h('td', { key: c }, renderInlineTokens(row[c] || '', `td${i}-${r}-${c}`)))))),
+              ),
+            );
+          }
+          if (b.type === 'hr') return h('hr', { key: i, style: { border: 'none', borderTop: '1px solid var(--dsw-alias-border-l1)', margin: '10px 0' } });
+          return h('div', { key: i, style: { whiteSpace: 'pre-wrap', margin: i === 0 ? '0' : '6px 0 0', lineHeight: 1.65 } }, renderInlineTokens(b.text, `p${i}`));
+        }),
+      );
+    });
+
     const pureHelpers = {
+      splitMarkdownBlocks,
+      splitInlineTokens,
       groupModelsByProvider(models) {
         const map = new Map();
         for (const m of models || []) {
@@ -704,11 +923,11 @@ window.__ModuleLoader__.load({
               if (nextList !== nextMsgs) nextMsgs = nextList;
             }
           }
-          const metaChanged = meta && (r.title !== meta.title || r.busy !== meta.busy || r.freeDiscuss !== meta.freeDiscuss || (r.botIds || []).join(',') !== (meta.botIds || []).join(','));
+          const metaChanged = meta && (r.title !== meta.title || r.busy !== meta.busy || r.freeDiscuss !== meta.freeDiscuss || (r.avatar || '') !== (meta.avatar || '') || (r.avatarVersion || 0) !== (meta.avatarVersion || 0) || (r.botIds || []).join(',') !== (meta.botIds || []).join(','));
           if (nextMsgs === (r.messages || []) && !metaChanged) return r;
           return {
             ...r,
-            ...(meta ? { title: meta.title, busy: meta.busy, freeDiscuss: meta.freeDiscuss, maxRounds: meta.maxRounds, botIds: meta.botIds, projectDir: meta.projectDir, concurrency: meta.concurrency } : {}),
+            ...(meta ? { title: meta.title, busy: meta.busy, freeDiscuss: meta.freeDiscuss, maxRounds: meta.maxRounds, botIds: meta.botIds, projectDir: meta.projectDir, concurrency: meta.concurrency, avatar: meta.avatar || '', avatarVersion: meta.avatarVersion || 0 } : {}),
             messages: nextMsgs,
           };
         });
@@ -741,7 +960,13 @@ window.__ModuleLoader__.load({
 
     // Stateless per-bot editor panel: all form values live in draftsMap[draftKey], never in shared component state.
     function BotEditorPanel({ draftKey, bot, draft, models, dict, iconUrl, onPatch, onSave, onClose, onDelete }) {
-      const modelOptions = pureHelpers.buildModelOptions(models, { provider: draft.provider, model: draft.model });
+      const [modelSearch, setModelSearch] = useState('');
+      const allModelOptions = pureHelpers.buildModelOptions(models, { provider: draft.provider, model: draft.model });
+      const msQ = modelSearch.trim().toLowerCase();
+      // Always keep the currently selected option available so <select> value never goes missing
+      const modelOptions = msQ
+        ? allModelOptions.filter((o) => o.label.toLowerCase().includes(msQ) || (o.provider === draft.provider && o.model === draft.model))
+        : allModelOptions;
       const selectedOpt = modelOptions.find((o) => o.provider === draft.provider && o.model === draft.model);
       const selectedValue = selectedOpt ? selectedOpt.value : (draft.provider && draft.model ? "" : "__default__");
       const groupedOpts = useMemo(() => {
@@ -780,6 +1005,11 @@ window.__ModuleLoader__.load({
         ),
         h("div", { className: "bc-field" },
           h("label", null, `分配模型（只影响「${draft.name || "这个 Bot"}」）`),
+          h("input", {
+            type: "text", className: "bc-input bc-model-search", placeholder: "🔍 搜索模型或渠道关键字过滤（如 deepseek、gemini）…",
+            value: modelSearch, onChange: (e) => setModelSearch(e.target.value),
+            style: { marginBottom: 6, fontSize: 12 },
+          }),
           h("select", {
             className: "bc-select",
             value: selectedValue,
@@ -828,7 +1058,67 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function GroupModal({ initial, bots, dict, onClose, onSubmit, onDelete, Portal, workRoot }) {
+    // Default whale-girl group avatar component (uses server endpoint serving custom PNG or default asset)
+    const BRAND_SHORT_TAGS = { deepseek: '推理', claude: '审查', gemini: '方案', chatgpt: '全能', grok: '锐评', kimi: '重点', qwen: '执行' };
+    function botShortTag(bot) {
+      if (!bot) return '';
+      if (bot.tag && String(bot.tag).trim()) return String(bot.tag).trim().slice(0, 4);
+      const b = String(bot.brand || '').toLowerCase();
+      return BRAND_SHORT_TAGS[b] || '助手';
+    }
+
+    function GroupAvatarImg({ roomId, avatarVersion, size = 28, radius }) {
+      const r = radius !== undefined ? radius : Math.round(size * 0.28);
+      return h('img', {
+        src: `${API}/group-avatar.png?roomId=${encodeURIComponent(roomId)}&v=${avatarVersion || 0}`,
+        width: size, height: size, alt: '群头像',
+        style: { width: size, height: size, borderRadius: r, objectFit: 'cover', flex: 'none', display: 'block', border: '1px solid var(--dsw-alias-border-l1)', background: '#e8f0ff' },
+      });
+    }
+
+    // Diff modal for comparing a file's initial snapshot vs current on-disk content
+    function FileDiffModal({ roomId, filePath, onClose, Portal }) {
+      const [data, setData] = useState(null);
+      const [err, setErr] = useState('');
+      useEffect(() => {
+        let stopped = false;
+        fetch(`${API}/file-diff?roomId=${encodeURIComponent(roomId)}&path=${encodeURIComponent(filePath)}`, { credentials: 'same-origin', cache: 'no-store' })
+          .then(async (r) => { const j = await r.json(); if (!r.ok || j.ok === false) throw new Error(j.error || '加载失败'); return j; })
+          .then((j) => { if (!stopped) setData(j); })
+          .catch((e) => { if (!stopped) setErr(e.message); });
+        const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+        window.addEventListener('keydown', onKey);
+        return () => { stopped = true; window.removeEventListener('keydown', onKey); };
+      }, [roomId, filePath]);
+
+      const node = h('div', { className: 'bc-modal-mask', style: { zIndex: 2100 }, onMouseDown: (e) => { if (e.target === e.currentTarget) onClose(); } },
+        h('div', { className: 'bc-modal', style: { width: '880px', maxWidth: 'calc(100vw - 40px)', height: '78vh', display: 'flex', flexDirection: 'column' } },
+          h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 } },
+            h('strong', { style: { fontSize: 13, wordBreak: 'break-all' } }, `📄 ${filePath}`),
+            h('div', { style: { display: 'flex', gap: 8, alignItems: 'center', flex: 'none' } },
+              data && h('span', { style: { fontSize: 12 } }, h('span', { style: { color: '#16a34a', marginRight: 8 } }, `+${data.added}`), h('span', { style: { color: 'var(--dsw-alias-state-error-primary, #dc2626)' } }, `-${data.removed}`)),
+              h('button', { type: 'button', className: 'bc-btn', onClick: onClose }, '关闭 ✕'),
+            ),
+          ),
+          data && !data.hasSnapshot && h('div', { style: { fontSize: 11.5, color: 'var(--dsw-alias-label-secondary)' } }, '提示：未捕获到写入前快照（记录功能前创建的文件），当前显示相对空文件的对比。'),
+          err && h('div', { style: { color: 'var(--dsw-alias-state-error-primary)' } }, err),
+          !data && !err && h('div', { style: { color: 'var(--dsw-alias-label-secondary)', fontSize: 12 } }, '加载中…'),
+          data && h('div', { style: { flex: 1, minHeight: 0, overflowY: 'auto', border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, background: 'var(--dsw-alias-bg-base)', fontFamily: 'Consolas, monospace', fontSize: 12, lineHeight: 1.55 } },
+            data.lines.map((l, i) => h('div', {
+              key: i,
+              style: {
+                padding: '0 10px', whiteSpace: 'pre-wrap', wordBreak: 'break-all',
+                background: l.kind === 'add' ? 'rgba(22,163,74,0.12)' : l.kind === 'del' ? 'rgba(220,38,38,0.12)' : 'transparent',
+                color: l.kind === 'add' ? '#15803d' : l.kind === 'del' ? '#b91c1c' : 'var(--dsw-alias-label-primary)',
+              },
+            }, `${l.kind === 'add' ? '+ ' : l.kind === 'del' ? '- ' : '  '}${l.text}`)),
+          ),
+        ),
+      );
+      return Portal ? h(Portal, null, node) : node;
+    }
+
+    function GroupModal({ initial, bots, dict, onClose, onSubmit, onDelete, Portal, workRoot, post, fetchSnapshot }) {
       const [name, setName] = useState(initial?.title || '');
       const [projectDir, setProjectDir] = useState(initial?.projectDir || '');
       const [selected, setSelected] = useState(initial?.botIds || []);
@@ -854,6 +1144,33 @@ window.__ModuleLoader__.load({
             h('div', { className: 'bc-field' },
               h('label', null, dict.groupName),
               h('input', { className: 'bc-input', value: name, onChange: (e) => setName(e.target.value), placeholder: '例如：项目攻坚小队' }),
+            ),
+            h('div', { className: 'bc-field' },
+              h('label', null, '群头像（默认大肥鱼鲸鱼娘）'),
+              h('div', { style: { display: 'flex', alignItems: 'center', gap: 12 } },
+                initial?.id ? h(GroupAvatarImg, { roomId: initial.id, avatarVersion: initial.avatarVersion, size: 52, radius: 14 })
+                  : h('img', { src: `${API}/group-avatar.png?roomId=__preview__`, width: 52, height: 52, style: { borderRadius: 14, objectFit: 'cover' } }),
+                h('div', { style: { display: 'flex', flexDirection: 'column', gap: 6 } },
+                  initial?.id ? h('div', { style: { display: 'flex', gap: 6 } },
+                    h('label', { className: 'bc-btn', style: { fontSize: 12, cursor: 'pointer' } },
+                      '上传新头像',
+                      h('input', {
+                        type: 'file', accept: 'image/png,image/jpeg,image/webp', style: { display: 'none' },
+                        onChange: (e) => {
+                          const f = e.target.files?.[0];
+                          if (!f) return;
+                          const rd = new FileReader();
+                          rd.onload = async () => {
+                            try { await post('group-avatar', { roomId: initial.id, dataUrl: rd.result }); await fetchSnapshot?.(); onClose?.(); } catch (err) { window.alert(err.message); }
+                          };
+                          rd.readAsDataURL(f);
+                        },
+                      }),
+                    ),
+                    h('button', { type: 'button', className: 'bc-btn', style: { fontSize: 12 }, onClick: async () => { await post('group-avatar', { roomId: initial.id, dataUrl: '' }); await fetchSnapshot?.(); onClose?.(); } }, '恢复默认鲸鱼娘'),
+                  ) : h('span', { style: { fontSize: 11.5, color: 'var(--dsw-alias-label-secondary)' } }, '新建群自动使用默认鲸鱼娘头像，建好后可在群设置里更换'),
+                ),
+              ),
             ),
             h('div', { className: 'bc-field' },
               h('label', null, '项目工作目录（群成员共享的干活目录）'),
@@ -921,20 +1238,33 @@ window.__ModuleLoader__.load({
       const [mounted, setMounted] = useState(false); // keeps node in DOM during exit transition
       const [expanded, setExpanded] = useState(false); // drives CSS transition state
       const closeTimerRef = useRef(null);
+      const pillWrapRef = useRef(null);
+      const [anchor, setAnchor] = useState({ top: 70, left: 0 });
       const [jobs, setJobs] = useState([]);
       const [arming, setArming] = useState('');
       const [loaded, setLoaded] = useState(false);
       const open = mounted && expanded;
 
+      const syncAnchor = useCallback(() => {
+        const el = pillWrapRef.current;
+        if (!el || typeof el.getBoundingClientRect !== 'function') return;
+        const r = el.getBoundingClientRect();
+        const vw = typeof window !== 'undefined' ? (window.innerWidth || 1200) : 1200;
+        // Anchor right-aligned under the capsule, clamped inside viewport (width 276px)
+        const left = Math.max(12, Math.min(vw - 288, r.right - 276));
+        setAnchor({ top: r.bottom + 8, left });
+      }, []);
+
       const openSmooth = () => {
         if (closeTimerRef.current) { clearTimeout(closeTimerRef.current); closeTimerRef.current = null; }
+        syncAnchor();
         setMounted(true);
-        requestAnimationFrame(() => requestAnimationFrame(() => setExpanded(true)));
+        requestAnimationFrame(() => requestAnimationFrame(() => { syncAnchor(); setExpanded(true); }));
       };
       const closeSmooth = () => {
         setExpanded(false);
         if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
-        closeTimerRef.current = setTimeout(() => setMounted(false), 210);
+        closeTimerRef.current = setTimeout(() => setMounted(false), 230);
       };
       const toggleSmooth = () => { if (open) closeSmooth(); else openSmooth(); };
 
@@ -958,11 +1288,17 @@ window.__ModuleLoader__.load({
       }, [roomId, open]);
 
       useEffect(() => {
-        if (!open) return undefined;
+        if (!mounted) return undefined;
         const onKey = (e) => { if (e.key === 'Escape') closeSmooth(); };
         window.addEventListener('keydown', onKey);
-        return () => window.removeEventListener('keydown', onKey);
-      }, [open]);
+        window.addEventListener('resize', syncAnchor);
+        window.addEventListener('scroll', syncAnchor, true);
+        return () => {
+          window.removeEventListener('keydown', onKey);
+          window.removeEventListener('resize', syncAnchor);
+          window.removeEventListener('scroll', syncAnchor, true);
+        };
+      }, [mounted, syncAnchor]);
 
       const running = jobs.filter((j) => j.status === 'running').length;
       const killJob = async (jobId) => {
@@ -997,26 +1333,29 @@ window.__ModuleLoader__.load({
         h('span', { style: { fontSize: 9, opacity: .7, transition: 'transform 200ms ease', transform: expanded ? 'rotate(180deg)' : 'rotate(0deg)' } }, '▾'),
       );
 
-      // Inline smooth push-down drawer anchored right under the capsule (no floating big overlay)
-      const popNode = h('div', {
+      // Floating solid drawer anchored precisely below the capsule via Portal (escapes animated bubble stacking contexts)
+      const popContent = h('div', {
         className: 'bc-jobs-pop',
         style: {
-          position: 'absolute',
-          top: 'calc(100% + 6px)',
-          right: 0,
+          position: 'fixed',
+          top: `${anchor.top}px`,
+          left: `${anchor.left}px`,
           width: '276px',
           maxWidth: '76vw',
-          maxHeight: expanded ? '300px' : '0px',
+          maxHeight: expanded ? '320px' : '0px',
           overflow: 'hidden',
           opacity: expanded ? 1 : 0,
-          transform: expanded ? 'translateY(0)' : 'translateY(-6px)',
-          transition: 'max-height 240ms cubic-bezier(.2,.8,.2,1), opacity 190ms ease, transform 220ms cubic-bezier(.2,.8,.2,1)',
+          transform: expanded ? 'translateY(0) scale(1)' : 'translateY(-6px) scale(0.98)',
+          transformOrigin: 'top right',
+          transition: 'max-height 230ms cubic-bezier(.2,.8,.2,1), opacity 200ms ease, transform 230ms cubic-bezier(.2,.8,.2,1)',
           pointerEvents: expanded ? 'auto' : 'none',
-          background: 'var(--dsw-alias-bg-layer-1)',
+          background: 'var(--dsw-alias-bg-layer-1, #ffffff)',
+          backgroundColor: 'var(--dsw-alias-bg-layer-1, #ffffff)',
           border: expanded ? '1px solid var(--dsw-alias-border-l2)' : '1px solid transparent',
-          borderRadius: '10px',
-          boxShadow: '0 6px 20px rgba(0,0,0,0.10)',
+          borderRadius: '12px',
+          boxShadow: '0 12px 32px rgba(0,0,0,0.18), 0 2px 8px rgba(0,0,0,0.08)',
           padding: expanded ? '8px' : '0 8px',
+          zIndex: 2000,
         },
       },
         loaded && jobs.length === 0 && h('div', { style: { fontSize: '11.5px', color: 'var(--dsw-alias-label-secondary)', padding: '6px 4px', textAlign: 'center' } },
@@ -1037,16 +1376,19 @@ window.__ModuleLoader__.load({
         }),
       );
 
-      return h('div', { style: { position: 'relative', display: 'inline-flex' } },
+      return h('div', { ref: pillWrapRef, style: { position: 'relative', display: 'inline-flex' } },
         pillNode,
-        popNode,
+        mounted && popContent ? (Portal ? h(Portal, null, popContent) : popContent) : null,
       );
     }
 
     // Full project workbench view: task board (todo/doing/done), produced files, brief & notes, export Markdown.
-    function ProjectWorkbench({ room, bots, post, fetchSnapshot }) {
+    function ProjectWorkbench({ room, bots, post, fetchSnapshot, Portal }) {
       const [newTask, setNewTask] = useState('');
       const [exportMsg, setExportMsg] = useState('');
+      const [dragOverCol, setDragOverCol] = useState('');
+      const [dragTaskId, setDragTaskId] = useState('');
+      const [diffPath, setDiffPath] = useState('');
       const tasks = room.tasks || [];
       const files = room.files || [];
       const botName = (id) => (bots.find((b) => b.id === id) || {}).name || '未指派';
@@ -1055,6 +1397,10 @@ window.__ModuleLoader__.load({
         { status: 'doing', label: '进行中', icon: '⚡' },
         { status: 'done', label: '已完成', icon: '✅' },
       ];
+      const moveTask = (taskId, status) => {
+        if (!taskId || !status) return;
+        post('task-update', { roomId: room.id, taskId, status }).then(fetchSnapshot).catch(() => {});
+      };
       return h('div', { style: { flex: 1, overflowY: 'auto', padding: '16px 22px', display: 'flex', flexDirection: 'column', gap: 16 } },
         h('div', { className: 'bc-card-box', style: { border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 12, padding: 14, background: 'var(--dsw-alias-bg-layer-1)' } },
           h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 } },
@@ -1070,22 +1416,43 @@ window.__ModuleLoader__.load({
         h('div', null,
           h('div', { style: { display: 'flex', justifyContent: 'space-between', marginBottom: 8 } },
             h('strong', null, `🎯 任务看板（${tasks.filter((t) => t.status === 'done').length}/${tasks.length} 完成）`),
-            h('span', { style: { fontSize: 11.5, color: 'var(--dsw-alias-label-secondary)' } }, '总调度派活时自动创建任务，也可手动添加'),
+            h('span', { style: { fontSize: 11.5, color: 'var(--dsw-alias-label-secondary)' } }, '拖动卡片即可换列，也可点击推进按钮'),
           ),
           h('div', { style: { display: 'flex', gap: 8, marginBottom: 10 } },
             h('input', { className: 'bc-input', placeholder: '手动添加一项任务…', value: newTask, onChange: (e) => setNewTask(e.target.value), onKeyDown: (e) => { if (e.key === 'Enter' && newTask.trim()) { post('task-add', { roomId: room.id, title: newTask.trim() }).then(() => { setNewTask(''); fetchSnapshot(); }); } } }),
             h('button', { type: 'button', className: 'bc-btn', 'data-primary': 'true', disabled: !newTask.trim(), onClick: () => post('task-add', { roomId: room.id, title: newTask.trim() }).then(() => { setNewTask(''); fetchSnapshot(); }) }, '+ 添加'),
           ),
           h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 } },
-            cols.map((col) => h('div', { key: col.status, style: { border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 10, padding: 10, background: 'var(--dsw-alias-bg-layer-2)', minHeight: 120 } },
+            cols.map((col) => h('div', {
+              key: col.status,
+              onDragOver: (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; if (dragOverCol !== col.status) setDragOverCol(col.status); },
+              onDragLeave: () => { if (dragOverCol === col.status) setDragOverCol(''); },
+              onDrop: (e) => {
+                e.preventDefault();
+                const tid = e.dataTransfer.getData('text/plain') || dragTaskId;
+                setDragOverCol(''); setDragTaskId('');
+                moveTask(tid, col.status);
+              },
+              style: {
+                border: dragOverCol === col.status ? '2px solid var(--dsw-alias-brand-primary, #4d6bfe)' : '1px solid var(--dsw-alias-border-l1)',
+                borderRadius: 10, padding: 10, background: dragOverCol === col.status ? 'color-mix(in srgb, var(--dsw-alias-brand-primary, #4d6bfe) 8%, var(--dsw-alias-bg-layer-2))' : 'var(--dsw-alias-bg-layer-2)',
+                minHeight: 140, transition: 'background 150ms ease, border-color 150ms ease',
+              },
+            },
               h('div', { style: { fontWeight: 600, fontSize: 12.5, marginBottom: 8 } }, `${col.icon} ${col.label} (${tasks.filter((t) => t.status === col.status).length})`),
-              tasks.filter((t) => t.status === col.status).map((t) => h('div', { key: t.id, style: { background: 'var(--dsw-alias-bg-layer-1)', border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, padding: '8px 10px', marginBottom: 8, fontSize: 12 } },
-                h('div', { style: { marginBottom: 6 } }, t.title),
+              tasks.filter((t) => t.status === col.status).map((t) => h('div', {
+                key: t.id,
+                draggable: true,
+                onDragStart: (e) => { setDragTaskId(t.id); try { e.dataTransfer.setData('text/plain', t.id); e.dataTransfer.effectAllowed = 'move'; } catch { /* ignore */ } },
+                onDragEnd: () => { setDragTaskId(''); setDragOverCol(''); },
+                style: { background: 'var(--dsw-alias-bg-layer-1)', border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, padding: '8px 10px', marginBottom: 8, fontSize: 12, cursor: 'grab', opacity: dragTaskId === t.id ? .5 : 1 },
+              },
+                h('div', { style: { marginBottom: 6, lineHeight: 1.45 } }, t.title),
                 h('div', { style: { display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--dsw-alias-label-secondary)' } },
                   h('span', null, `👤 ${botName(t.assigneeBotId)}`),
                   h('div', { style: { display: 'flex', gap: 4 } },
-                    col.status !== 'todo' && h('button', { type: 'button', className: 'bc-chip', style: { fontSize: 10, padding: '0 6px' }, onClick: () => post('task-update', { roomId: room.id, taskId: t.id, status: col.status === 'done' ? 'doing' : 'todo' }).then(fetchSnapshot) }, '◀ 退回'),
-                    col.status !== 'done' && h('button', { type: 'button', className: 'bc-chip', style: { fontSize: 10, padding: '0 6px' }, onClick: () => post('task-update', { roomId: room.id, taskId: t.id, status: col.status === 'todo' ? 'doing' : 'done' }).then(fetchSnapshot) }, '推进 ▶'),
+                    col.status !== 'todo' && h('button', { type: 'button', className: 'bc-chip', style: { fontSize: 10, padding: '0 6px' }, onClick: () => moveTask(t.id, col.status === 'done' ? 'doing' : 'todo') }, '◀ 退回'),
+                    col.status !== 'done' && h('button', { type: 'button', className: 'bc-chip', style: { fontSize: 10, padding: '0 6px' }, onClick: () => moveTask(t.id, col.status === 'todo' ? 'doing' : 'done') }, '推进 ▶'),
                   ),
                 ),
               )),
@@ -1093,19 +1460,56 @@ window.__ModuleLoader__.load({
           ),
         ),
         h('div', null,
-          h('strong', { style: { display: 'block', marginBottom: 8 } }, `📁 本群产出与修改的文件（${files.length}）`),
+          h('strong', { style: { display: 'block', marginBottom: 4 } }, `📁 本群产出与修改的文件（${files.length}）`),
+          h('div', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)', marginBottom: 8 } }, '点击「查看 Diff」可对比文件首次记录前后的代码变化'),
           files.length === 0 ? h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, 'Bot 们还没有在项目目录里写入文件') :
-            h('div', { style: { display: 'flex', flexDirection: 'column', gap: 6 } }, files.map((f) => h('div', { key: f.path, style: { border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, padding: '8px 10px', fontSize: 12, background: 'var(--dsw-alias-bg-layer-1)', display: 'flex', justifyContent: 'space-between' } },
-              h('span', { className: 'bc-mono', title: f.path }, f.path),
-              h('span', { style: { color: 'var(--dsw-alias-label-secondary)', fontSize: 11 } }, `编辑/写入 ${f.count} 次 · ${botName(f.lastBotId)}`),
+            h('div', { style: { display: 'flex', flexDirection: 'column', gap: 6 } }, files.map((f) => h('div', { key: f.path, style: { border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, padding: '8px 10px', fontSize: 12, background: 'var(--dsw-alias-bg-layer-1)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 } },
+              h('span', { style: { fontFamily: 'monospace', fontSize: 11.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0, flex: 1 }, title: f.path }, f.path),
+              h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, flex: 'none' } },
+                h('button', { type: 'button', className: 'bc-chip', style: { fontSize: 11 }, onClick: () => setDiffPath(f.path) }, '查看 Diff'),
+                h('span', { style: { color: 'var(--dsw-alias-label-secondary)', fontSize: 11 } }, `${f.count} 次 · ${botName(f.lastBotId)}`),
+              ),
             ))),
         ),
+        diffPath && h(FileDiffModal, { roomId: room.id, filePath: diffPath, onClose: () => setDiffPath(''), Portal }),
       );
     }
 
     // Compact auto-growing pill composer with context & speed footer strip
-    function CompactComposer({ activeRoom, input, onInputChange, onSend, onStop, isBusy, mentionCandidates, onInsertMention, dict }) {
+    const PROMPT_TEMPLATES = [
+      { label: '💡 头脑风暴', text: '大家头脑风暴一下这个方向的可行方案，各自说说自己的思路：' },
+      { label: '🔍 帮我审代码', text: '@Claude 帮忙审查一下当前项目里的代码质量、潜在 bug 和风险点' },
+      { label: '📋 拆活分工', text: 'DeepSeek 你牵头把这个目标拆成具体分工任务并派给合适的队友：' },
+      { label: '▶ 继续推进', text: '接着上次的进度继续往下做，各自负责好自己那一块' },
+      { label: '📝 总结进度', text: '大家各自汇报一下目前进展、已完成的内容和遇到的卡点' },
+    ];
+
+    function readFileAsEntry(file) {
+      return new Promise((resolve) => {
+        const isImage = /^image\//i.test(file.type || '');
+        const rd = new FileReader();
+        rd.onload = () => {
+          if (isImage) resolve({ name: file.name || `image-${Date.now()}.png`, type: file.type, dataUrl: String(rd.result || ''), content: '' });
+          else resolve({ name: file.name || 'file.txt', type: file.type || 'text/plain', content: String(rd.result || '').slice(0, 80000), dataUrl: '' });
+        };
+        rd.onerror = () => resolve(null);
+        if (isImage) rd.readAsDataURL(file);
+        else rd.readAsText(file);
+      });
+    }
+
+    function CompactComposer({ activeRoom, input, onInputChange, onSend, onStop, isBusy, mentionCandidates, onInsertMention, onCloseMention, dict, attachments = [], onAddAttachments, onRemoveAttachment }) {
       const taRef = useRef(null);
+      const fileInputRef = useRef(null);
+      const [mentionIdx, setMentionIdx] = useState(0);
+      const handleFiles = async (fileList) => {
+        if (!fileList || !fileList.length || !onAddAttachments) return;
+        const arr = Array.from(fileList).slice(0, 6);
+        const entries = (await Promise.all(arr.map(readFileAsEntry))).filter(Boolean);
+        if (entries.length) onAddAttachments(entries);
+      };
+      useEffect(() => { setMentionIdx(0); }, [activeRoom?.id, (mentionCandidates || []).length]);
+      const hasMentions = Array.isArray(mentionCandidates) && mentionCandidates.length > 0;
       useEffect(() => {
         const el = taRef.current;
         if (!el) return;
@@ -1133,18 +1537,66 @@ window.__ModuleLoader__.load({
       const pillRadius = multiLine ? '20px' : '999px';
 
       return h('div', { className: 'bc-composer' },
-        mentionCandidates && mentionCandidates.length > 0 && h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 6, paddingLeft: 4 } },
-          mentionCandidates.map((b) => h('button', { key: b.id, type: 'button', className: 'bc-chip', onClick: () => onInsertMention(b) }, `@ ${b.name}`)),
+        hasMentions && h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 6, paddingLeft: 4, alignItems: 'center' } },
+          mentionCandidates.map((b, i) => h('button', {
+            key: b.id, type: 'button', className: 'bc-chip',
+            'data-on': i === mentionIdx ? 'true' : undefined,
+            onMouseEnter: () => setMentionIdx(i),
+            onClick: () => onInsertMention(b),
+          }, `@ ${b.name}`)),
+          h('span', { style: { fontSize: 10.5, color: 'var(--dsw-alias-label-secondary)' } }, '↑↓ 选择 · Tab 补全'),
+        ),
+        attachments.length > 0 && h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 6, paddingLeft: 4 } },
+          attachments.map((f, i) => h('div', { key: `${f.name}-${i}`, style: { display: 'inline-flex', alignItems: 'center', gap: 6, padding: '3px 7px', borderRadius: 8, background: 'var(--dsw-alias-bg-layer-2)', border: '1px solid var(--dsw-alias-border-l2)', fontSize: 11.5, maxWidth: 220 } },
+            f.dataUrl ? h('img', { src: f.dataUrl, alt: f.name, style: { width: 28, height: 28, objectFit: 'cover', borderRadius: 4 } }) : h('span', null, '📄'),
+            h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, f.name),
+            h('button', { type: 'button', onClick: () => onRemoveAttachment && onRemoveAttachment(i), style: { border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--dsw-alias-label-secondary)', fontSize: 12, padding: 0 } }, '✕'),
+          )),
         ),
         h('div', { className: 'bc-composer-pill', style: { borderRadius: pillRadius } },
+          h('input', { ref: fileInputRef, type: 'file', multiple: true, accept: 'image/*,.txt,.md,.js,.ts,.tsx,.jsx,.py,.json,.html,.css,.log,.yml,.yaml,.xml,.sh,.java,.c,.cpp,.go,.rs', style: { display: 'none' }, onChange: (e) => { handleFiles(e.target.files); e.target.value = ''; } }),
+          h('button', {
+            type: 'button', title: '上传图片或文本/代码文件（也可直接 Ctrl+V 粘贴截图）', 'aria-label': '添加附件',
+            onClick: () => fileInputRef.current && fileInputRef.current.click(),
+            style: { width: 30, height: 30, borderRadius: '50%', border: 'none', background: 'transparent', color: 'var(--dsw-alias-label-secondary)', cursor: 'pointer', fontSize: 16, flex: 'none', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' },
+          }, '📎'),
           h('textarea', {
             ref: taRef,
             className: 'bc-composer-input',
+            onPaste: (e) => {
+              const items = e.clipboardData?.items;
+              if (!items) return;
+              const files = [];
+              for (const it of items) {
+                if (it.kind === 'file') { const f = it.getAsFile(); if (f) files.push(f); }
+              }
+              if (files.length) { e.preventDefault(); handleFiles(files); }
+            },
             rows: 1,
             placeholder: activeRoom.type === 'group' ? '说点什么… 输入 @ 选择要回复的 Bot' : `对 ${activeRoom.title} 说点什么…`,
             value: input,
             onChange: (e) => onInputChange(e.target.value),
             onKeyDown: (e) => {
+              if (hasMentions) {
+                if (e.key === 'ArrowDown') { e.preventDefault(); setMentionIdx((i) => (i + 1) % mentionCandidates.length); return; }
+                if (e.key === 'ArrowUp') { e.preventDefault(); setMentionIdx((i) => (i - 1 + mentionCandidates.length) % mentionCandidates.length); return; }
+                if (e.key === 'Tab') { e.preventDefault(); onInsertMention(mentionCandidates[mentionIdx] || mentionCandidates[0]); return; }
+                if (e.key === 'Escape') { e.preventDefault(); if (onCloseMention) onCloseMention(); return; }
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent?.isComposing) {
+                  // Enter selects highlighted mention only when input ends with an active @query (not already chosen)
+                  const m = String(input || '').match(/@([^\s@]*)$/);
+                  if (m && !m[1].includes('@') && input.trim().endsWith('@' + m[1]) && m[1].length < 16) {
+                    const cands = mentionCandidates;
+                    const sel = cands[mentionIdx] || cands[0];
+                    if (sel) {
+                      const prefix = input.slice(0, input.length - m[0].length);
+                      onInsertMention(sel);
+                      e.preventDefault();
+                      return;
+                    }
+                  }
+                }
+              }
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent?.isComposing) {
                 e.preventDefault();
                 onSend();
@@ -1158,7 +1610,7 @@ window.__ModuleLoader__.load({
                 onClick: onStop,
               }, h('span', { style: { width: 10, height: 10, borderRadius: 2, background: '#fff', display: 'block' } }))
             : h('button', {
-                type: 'button', className: 'bc-composer-send', title: dict.send, 'aria-label': dict.send, disabled: !input.trim(),
+                type: 'button', className: 'bc-composer-send', title: dict.send, 'aria-label': dict.send, disabled: !input.trim() && !attachments.length,
                 onClick: onSend,
               }, h('svg', { width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2.2, strokeLinecap: 'round', strokeLinejoin: 'round' }, h('path', { d: 'M12 19V5M5 12l7-7 7 7' }))),
         ),
@@ -1180,7 +1632,15 @@ window.__ModuleLoader__.load({
             ),
             activeRoomMembersModelLabel(activeRoom),
           ),
-          h('span', { style: { opacity: .65, fontSize: 10.5 } }, 'Enter 发送 · Shift+Enter 换行 · 运行中发送自动排队'),
+          h('span', { style: { opacity: .65, fontSize: 10.5 } }, 'Enter 发送 · Shift+Enter 换行 · 可粘贴图片'),
+        ),
+        h('div', { style: { display: 'flex', gap: 5, flexWrap: 'wrap', alignItems: 'center', padding: '5px 6px 0' } },
+          h('span', { className: 'bc-tpl-label', style: { fontSize: 10.5, color: 'var(--dsw-alias-label-secondary)', marginRight: 2 } }, '常用模板'),
+          PROMPT_TEMPLATES.map((t) => h('button', {
+            key: t.label, type: 'button', className: 'bc-chip bc-tpl-chip', title: t.text,
+            style: { fontSize: 10.5, padding: '1px 8px', opacity: .85 },
+            onClick: () => onInputChange(input.trim() ? `${input.trim()} ${t.text}` : t.text),
+          }, t.label)),
         ),
       );
     }
@@ -1209,6 +1669,8 @@ window.__ModuleLoader__.load({
       const [sideQuery, setSideQuery] = useState('');
       const [draggingSide, setDraggingSide] = useState(false);
       const [workRoot, setWorkRoot] = useState('');
+      const [pendingAttachments, setPendingAttachments] = useState([]);
+      useEffect(() => { setPendingAttachments([]); }, [activeRoomId]);
 
       const toggleSideCollapsed = useCallback((next) => {
         setSideCollapsed((prev) => {
@@ -1411,15 +1873,17 @@ window.__ModuleLoader__.load({
 
       const sendCurrent = async () => {
         const text = input.trim();
-        if (!text || !activeRoom) return;
+        if ((!text && !pendingAttachments.length) || !activeRoom) return;
         const roomId = activeRoom.id;
+        const filesToSend = pendingAttachments;
         setInput('');
+        setPendingAttachments([]);
         setMentionQuery(null);
         const mentions = mentionIds;
         setMentionIds([]);
         setBusyRooms((s) => ({ ...s, [roomId]: true }));
         try {
-          await post('send', { roomId, text, mentionIds: mentions });
+          await post('send', { roomId, text, mentionIds: mentions, files: filesToSend });
           fetchSnapshot().catch(() => {});
         } catch {
           setBusyRooms((s) => { const n = { ...s }; delete n[roomId]; return n; });
@@ -1558,7 +2022,21 @@ window.__ModuleLoader__.load({
 
       return h('div', { className: 'bc-root' },
         h('style', null, CSS + (draggingSide ? '\n.bc-root, .bc-root * { user-select: none !important; cursor: col-resize !important; }' : '')),
-        !sideCollapsed && h('aside', { className: 'bc-side', style: { width: `${sideWidth}px` } },
+        h('aside', {
+          className: 'bc-side',
+          style: {
+            width: sideCollapsed ? '0px' : `${sideWidth}px`,
+            opacity: sideCollapsed ? 0 : 1,
+            borderRightWidth: sideCollapsed ? '0px' : '1px',
+            visibility: sideCollapsed ? 'hidden' : 'visible',
+            transition: draggingSide
+              ? 'opacity 200ms ease, visibility 0s linear 200ms'
+              : 'width 260ms cubic-bezier(.2,.8,.2,1), opacity 220ms ease, border-color 220ms ease, visibility 0s linear ' + (sideCollapsed ? '240ms' : '0ms'),
+            overflow: 'hidden',
+            pointerEvents: sideCollapsed ? 'none' : 'auto',
+          },
+        },
+          h('div', { style: { width: `${sideWidth}px`, height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 } },
           h('div', { className: 'bc-side-head' },
             h('div', { className: 'bc-side-title' }, h('span', null, '🤖'), h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis' } }, 'Bot 群聊')),
             h('div', { style: { display: 'flex', alignItems: 'center', gap: 2 } },
@@ -1598,7 +2076,8 @@ window.__ModuleLoader__.load({
               h('button', { type: 'button', className: 'bc-icon-btn', title: `+ ${dict.newBot}`, style: { width: 22, height: 22, fontSize: 13 }, onClick: () => openBotEditor(null) }, '＋'),
             ),
           ),
-          botsOpen && h('div', { className: 'bc-side-list', style: { flex: 'none', maxHeight: '44%' } },
+          h(CollapsibleSection, { open: botsOpen, maxHeight: 560, flex: 'none' },
+            h('div', { className: 'bc-side-list', style: { overflowY: 'auto' } },
             visibleBots.length === 0 && h('div', { style: { padding: '4px 8px', fontSize: 11.5, color: 'var(--dsw-alias-label-secondary)' } }, qClean ? '没有匹配的 Bot' : '还没有 Bot'),
             visibleBots.map((b) => h('div', { key: b.id, className: 'bc-row', 'data-active': activeRoomId === `dm:${b.id}` || editingBotId === b.id ? 'true' : 'false' },
               h('button', {
@@ -1620,6 +2099,7 @@ window.__ModuleLoader__.load({
                 onClick: (e) => { e.stopPropagation(); openBotEditor(b); },
               }, '编辑'),
             )),
+            ),
           ),
           h('div', { className: 'bc-side-sec', style: { marginTop: 4 } },
             h('button', { type: 'button', className: 'bc-sec-toggle', onClick: toggleGroupsOpen, 'aria-expanded': groupsOpen },
@@ -1631,7 +2111,8 @@ window.__ModuleLoader__.load({
               h('button', { type: 'button', className: 'bc-icon-btn', title: `+ ${dict.newGroup}`, style: { width: 22, height: 22, fontSize: 13 }, onClick: () => setModal({ kind: 'group', mode: 'create' }) }, '＋'),
             ),
           ),
-          groupsOpen && h('div', { className: 'bc-side-list', style: { flex: 1 } },
+          h(CollapsibleSection, { open: groupsOpen, maxHeight: 900, flex: 1 },
+            h('div', { className: 'bc-side-list', style: { flex: 1, overflowY: 'auto' } },
             visibleGroups.length === 0 && h('div', { style: { padding: '6px 10px', fontSize: 11.5, lineHeight: 1.5, color: 'var(--dsw-alias-label-secondary)' } }, qClean ? '没有匹配的群聊' : '还没有群聊，点右上角「＋」把 Bot 拉一起'),
             visibleGroups.map((g) => h('div', {
               key: g.id, className: 'bc-row', 'data-active': activeRoomId === g.id ? 'true' : 'false',
@@ -1642,7 +2123,7 @@ window.__ModuleLoader__.load({
                 title: g.projectDir ? `${g.title}\n${g.projectDir}` : g.title,
                 style: { flex: 1, minWidth: 0, padding: '3px 4px', gap: 9 },
               },
-                h('span', { style: { width: 28, height: 28, borderRadius: 8, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 15, flex: 'none', background: 'color-mix(in srgb, var(--dsw-alias-brand-primary, #4d6bfe) 10%, transparent)' } }, '👥'),
+                h(GroupAvatarImg, { roomId: g.id, avatarVersion: `adult1-${g.avatarVersion || 0}`, size: 28, radius: 8 }),
                 h('div', { style: { minWidth: 0, flex: 1 } },
                   h('div', { style: { display: 'flex', alignItems: 'center', gap: 5, overflow: 'hidden' } },
                     (busyRooms[g.id] || g.busy) && h('span', { className: 'bc-live-dot', title: '正在运行' }),
@@ -1658,11 +2139,13 @@ window.__ModuleLoader__.load({
                 onClick: (e) => { e.stopPropagation(); deleteGroupById(g); },
               }, '删除'),
             )),
+            ),
           ),
           h('div', {
             className: 'bc-side-resizer', title: '左右拖动调整侧栏宽度（双击恢复默认宽度）',
             onPointerDown: startSideDrag, onDoubleClick: resetSideWidth,
           }),
+          ),
         ),
         h('div', { className: 'bc-main' },
           !activeRoom
@@ -1678,7 +2161,7 @@ window.__ModuleLoader__.load({
                   reopenSidebarBtn && h('div', { style: { display: 'flex', alignItems: 'center', marginRight: 4, flex: 'none' } }, reopenSidebarBtn),
                   h('div', { style: { minWidth: 0, flex: 1 } },
                     h('div', { style: { fontWeight: 600, fontSize: 14.5, display: 'flex', alignItems: 'center', gap: 8 } },
-                      activeRoom.type === 'group' ? '👥 ' : '',
+                      activeRoom.type === 'group' ? h(GroupAvatarImg, { roomId: activeRoom.id, avatarVersion: activeRoom.avatarVersion, size: 24, radius: 7 }) : '',
                       activeRoom.title,
                       activeRoom.type === 'group' && h('span', { style: { fontWeight: 400, fontSize: 11.5, color: 'var(--dsw-alias-label-secondary)' } },
                         (activeRoom.projectDir || '').replace(/^.*[\\/]/, '') ? `📁 ${activeRoom.projectDir}` : ''),
@@ -1686,8 +2169,12 @@ window.__ModuleLoader__.load({
                     activeRoom.type === 'group' && h('div', { style: { display: 'flex', gap: 6, alignItems: 'center', marginTop: 6, flexWrap: 'wrap' } },
                       roomMembers.map((b) => h('button', {
                         key: b.id, type: 'button', className: 'bc-chip', title: `点击 @${b.name}`,
+                        style: { display: 'inline-flex', alignItems: 'center', gap: 5 },
                         onClick: () => setInput((v) => `${v}${v.endsWith(' ') || !v ? '' : ' '}@${b.name} `),
-                      }, `@${b.name}`)),
+                      },
+                        h('span', null, `@${b.name}`),
+                        botShortTag(b) && h('span', { className: 'bc-chip-tag', style: { fontSize: 10, opacity: .72, borderLeft: '1px solid currentColor', paddingLeft: 5 } }, botShortTag(b)),
+                      )),
                       h('button', { type: 'button', className: 'bc-chip', onClick: () => setModal({ kind: 'group', mode: 'edit', initial: activeRoom }) }, `⚙ 群设置`),
                       h('button', { type: 'button', className: 'bc-chip', 'data-on': viewTab === 'chat' ? 'true' : undefined, onClick: () => setViewTab('chat') }, '💬 群聊'),
                       h('button', { type: 'button', className: 'bc-chip', 'data-on': viewTab === 'workbench' ? 'true' : undefined, onClick: () => setViewTab('workbench') }, '▦ 任务与文件'),
@@ -1713,7 +2200,7 @@ window.__ModuleLoader__.load({
                   ),
                 ),
                 viewTab === 'workbench' && activeRoom.type === 'group'
-                  ? h(ProjectWorkbench, { room: activeRoom, bots, post, fetchSnapshot })
+                  ? h(ProjectWorkbench, { room: activeRoom, bots, post, fetchSnapshot, Portal })
                   : h(MessageStream, { activeRoom, botMeta, labels, iconUrl, onApproval, Portal, onPrioritize: (mid) => post('queue-prioritize', { roomId: activeRoom.id, messageId: mid }).then(fetchSnapshot).catch(() => {}) }),
                 h(CompactComposer, {
                   activeRoom,
@@ -1724,7 +2211,11 @@ window.__ModuleLoader__.load({
                   isBusy: Boolean(drafts.length > 0 || activeRoom.busy || busyRooms[activeRoom.id]),
                   mentionCandidates: mentionQuery !== null ? mentionCandidates : [],
                   onInsertMention: insertMention,
+                  onCloseMention: () => setMentionQuery(null),
                   dict,
+                  attachments: pendingAttachments,
+                  onAddAttachments: (items) => setPendingAttachments((prev) => [...prev, ...items].slice(0, 8)),
+                  onRemoveAttachment: (idx) => setPendingAttachments((prev) => prev.filter((_, i) => i !== idx)),
                 }),
               ),
         ),
@@ -1746,7 +2237,7 @@ window.__ModuleLoader__.load({
             onDelete: deleteBotById,
           });
         })(),
-        modal?.kind === 'group' && Portal && h(GroupModal, { initial: modal.initial, bots, dict, workRoot, onClose: () => setModal(null), onSubmit: handleGroupSubmit, onDelete: async (id) => { const g = rooms.find((r) => r.id === id); await deleteGroupById(g || { id, title: '该群聊' }, true); }, Portal }),
+        modal?.kind === 'group' && Portal && h(GroupModal, { initial: modal.initial, bots, dict, workRoot, post, fetchSnapshot, onClose: () => setModal(null), onSubmit: handleGroupSubmit, onDelete: async (id) => { const g = rooms.find((r) => r.id === id); await deleteGroupById(g || { id, title: '该群聊' }, true); }, Portal }),
       );
     }
 

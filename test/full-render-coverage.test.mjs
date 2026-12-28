@@ -46,7 +46,7 @@ test('Main panel renders without ReferenceError across ALL populated states (gro
     id: 'grp-1', type: 'group', title: 'G', botIds: ['b1'], projectDir: 'D:\\t', tasks: [{ id: 't1', title: 'T', status: 'todo' }], files: [{ path: 'D:\\t\\a.js', count: 1 }],
     messages: [
       { id: 'm1', kind: 'user', senderType: 'user', text: 'hi', queued: true },
-      { id: 'm2', kind: 'bot', senderType: 'bot', botId: 'b1', senderName: 'DS', text: 'yo', reasoning: 'think' },
+      { id: 'm2', kind: 'bot', senderType: 'bot', botId: 'b1', senderName: 'DS', text: '### 方案\n支持 **加粗** 和 `code`：[链接](https://example.com)\n\n```js\nconst a = 1;\n```\n\n| 列A | 列B |\n|---|---|\n| 1 | 2 |\n\n- 项目1\n- 项目2\n\n> 引用', reasoning: 'think' },
       { id: 'm3', kind: 'approval', senderType: 'bot', botId: 'b1', senderName: 'DS', text: 'ok?', status: 'pending', approvalId: 'a' },
       { id: 'm4', kind: 'tool', senderType: 'tool', botId: 'b1', senderName: 'DS', text: '调用工具 pwsh', toolName: 'pwsh' },
       { id: 'm5', kind: 'tool', senderType: 'tool', botId: 'b1', senderName: 'DS', text: '调用工具 read', toolName: 'read' },

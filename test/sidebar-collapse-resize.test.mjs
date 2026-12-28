@@ -88,8 +88,9 @@ test('Sidebar has collapsible state, persisted width + collapsed state, and drag
 
   // Simulate collapsed state via hook index (first new hook after botDrafts index 12)
   const collapsed = renderMain({ 0: bots, 1: groups, 13: true });
-  assert.equal(findByClass(collapsed.nodes, 'bc-side').length, 0, 'collapsed sidebar removes wide aside');
-  // Reopen button must be visible in main area
+  const collapsedAside = findByClass(collapsed.nodes, 'bc-side')[0];
+  assert.ok(collapsedAside && collapsedAside.props.style.width === '0px', 'collapsed sidebar animates width down to 0px instead of abrupt unmount');
+  // Reopen button must be visible in main area when collapsed
   const openBtns = collapsed.nodes.filter((n) => n.type === 'button' && /展开.*栏|展开群组|sidebar|reopen/i.test(String(n.props.title || '') + String(n.props['aria-label'] || '')));
   assert.ok(openBtns.length >= 1, 'collapsed mode shows a clear reopen button in main header');
 

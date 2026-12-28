@@ -73,7 +73,7 @@ test('engine captures real usage from assistant/message and computes speedTps + 
 test('Composer UI: compact auto-growing single-line capsule (not 64px+ tall block), inline round send button, context & speed strip below', () => {
   const compIdx = clientSrc.indexOf('function CompactComposer(');
   assert.ok(compIdx > 0, 'CompactComposer found');
-  const compSlice = clientSrc.slice(compIdx, compIdx + 5200);
+  const compSlice = clientSrc.slice(compIdx, compIdx + 9500);
   assert.ok(compSlice.includes('bc-composer-input'), 'new compact composer input class used');
   assert.ok(compSlice.includes('rows: 1'), 'starts as single-line input (rows: 1)');
   assert.ok(!compSlice.includes('minHeight: 64'), 'no 64px min-height textarea');

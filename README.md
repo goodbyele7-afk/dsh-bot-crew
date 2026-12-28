@@ -30,7 +30,11 @@ Each Bot is a real DSH Agent session (not a fake single-shot prompt):
 | **Team contract & anti-overwrite** | Every Bot receives a dynamic team prompt: group name, teammate roster, collaboration rules (coordinate rather than fight, stay in your role, **read a shared file before editing it**, use tools deliberately). |
 | **Shared project workspace** | Each group has a shared `projectDir`. Leave it empty to auto-create a folder per group, or point multiple groups at the same project directory. Absolute custom paths on any drive are supported. |
 | **In-chat approval cards** | File writes and shell commands follow DSH approval policy (`ask`); approval cards appear directly in the group stream with *Allow once* / *Reject*. |
-| **Reasoning & streaming UI** | Collapsible per-message reasoning box (click to expand into a large reader), live streaming draft bubbles, and a rounded pill composer that grows with input and shows **context tokens** and **speed (tok/s)** below it. |
+| **Rich Markdown & reasoning UI** | Code blocks with language label + one-click copy, tables, lists, headings, quotes, and links rendered safely in bubbles. Collapsible reasoning box, hover-to-copy messages with timestamps, and a rounded pill composer showing **context tokens** and **speed (tok/s)**. |
+| **Image / file attachments & templates** | Paste screenshots directly (`Ctrl+V`) or click `📎` to attach images or code/log files; quick prompt-template chips sit below the composer. |
+| **Customizable group avatar** | Default group avatar is the whale-girl mascot; upload your own image or reset anytime in Group Settings. |
+| **Drag-and-drop Kanban & file Diff** | Drag task cards across todo / doing / done columns, and click **查看 Diff** on any tracked file to inspect line-by-line changes. |
+| **Persona tag badges** | Member chips in the group header show short specialty badges (`推理`, `审查`, `方案`…) so you can see each Bot's role at a glance. |
 | **Visible message queue** | Sending a message while Bots are busy puts your bubble on screen immediately with a `排队中` badge. Click **立即插队** to bump it to the front and interrupt the current run. |
 | **Task board & file tracker** | Per-group task board (todo / doing / done) and a log of files written or edited by Bots. Export the full room transcript to Markdown inside the group project folder. |
 | **Background jobs pill** | Top-right `后台` capsule smoothly expands a compact drawer listing background jobs started by this group's Bots, with stop confirmation. |
@@ -91,6 +95,7 @@ Or via environment variables `BOT_CREW_DATA_DIR` and `BOT_CREW_WORK_ROOT`.
 ## Credits & Trademarks
 
 - Brand SVG icons come from [`@lobehub/icons-static-svg`](https://github.com/lobehub/lobe-icons) (MIT).
+- Default group avatar is a community-created DeepSeek whale-girl fan illustration (OC「溟月」by 上善无形; DeepSeek whale-girl fan art by ZipZipPipe; curated in [model-muses](https://github.com/saya-ch/model-muses)). All character rights belong to their respective creators; replace it with your own avatar anytime in Group Settings.
 - Gemini, Grok, OpenAI/ChatGPT, Claude, DeepSeek, Kimi, and Qwen names and trademarks belong to their respective owners. Persona presets are provided for convenience only — **this project is an independent community plugin and is not affiliated with or endorsed by any model vendor.**
 
 ## License
@@ -115,7 +120,11 @@ Or via environment variables `BOT_CREW_DATA_DIR` and `BOT_CREW_WORK_ROOT`.
 - **团队认知与防覆盖公约**：每个 Bot 的系统提示里实时注入「所在群名 + 队友花名册 + 协作公约」，要求它们先接住队友的话、不抢活，改共享文件前先读取最新内容，不盲目覆盖队友刚写的代码。
 - **共享工作目录**：每个群有共同的 `projectDir`。留空则按群自动创建独立子目录；也可以填一个自定义路径让多个群在同一个项目里干活。
 - **群里的审批卡**：Bot 执行命令或改文件时，审批卡直接出现在群聊消息流里，点「允许一次 / 拒绝」即可。
-- **思考小窗、流式草稿与速度指标**：思考过程有独立小窗（点击放大）；输入框是圆角胶囊样式、随输入自动增高，下方实时显示 `上下文 xx tok` 和 `速度 xx tok/s`。
+- **思考小窗、Markdown 富文本与速度指标**：代码块带语言标签和一键复制按钮，支持表格、列表、标题、引用、加粗与行内代码；气泡悬停一键复制并显示时间；思考过程独立小窗；胶囊输入框下方实时显示 `上下文 xx tok` 和 `速度 xx tok/s`。
+- **图片/文件附件与常用模板**：支持 `Ctrl+V` 直接粘贴截图或点击 `📎` 上传图片、代码/日志文件，输入框下方内置常用提示词模板快捷标签。
+- **鲸鱼娘群头像**：默认使用大肥鱼鲸鱼娘头像，可在群设置里上传自定义头像或一键恢复默认。
+- **看板拖拽换列与文件 Diff**：任务卡片可直接拖到「待办 / 进行中 / 已完成」任意列；文件列表点击「查看 Diff」即可查看代码逐行增删对比。
+- **群成员特长小标签**：群标题下方的 `@Bot` 名字旁自动显示「推理 / 审查 / 方案」等小特长徽章，一眼看清每位成员定位。
 - **排队立即可见 + 插队**：运行中发消息会立刻出现在聊天区并标注「排队中」；点击「⚡ 立即插队」可打断当前生成、优先处理你的新消息。
 - **任务看板与文件追踪**：内置群任务看板和文件修改记录，支持把群聊记录导出为 Markdown（保存在该群项目目录下）。
 - **右上角后台任务胶囊**：点击平滑展开小抽屉，查看并停止本群 Bot 启动的后台任务。
@@ -168,7 +177,7 @@ dsh plugin --profile <你的profile名称> add "https://github.com/goodbyele7-af
 
 ### 商标说明
 
-Gemini、Grok、OpenAI/ChatGPT、Claude、DeepSeek、Kimi、Qwen 等名称与商标归各自公司所有；品牌图标来自 MIT 协议的 `@lobehub/icons-static-svg`。本项目为独立社区插件，与各模型厂商无官方关联。
+Gemini、Grok、OpenAI/ChatGPT、Claude、DeepSeek、Kimi、Qwen 等名称与商标归各自公司所有；品牌图标来自 MIT 协议的 `@lobehub/icons-static-svg`。默认群头像来自社区鲸鱼娘二创立绘（OC「溟月」原作者上善无形，DeepSeek 元素二创 ZipZipPipe，收录于 [model-muses](https://github.com/saya-ch/model-muses)），角色形象版权归原创作者所有，可在群设置中自由替换。本项目为独立社区插件，与各模型厂商无官方关联。
 
 ## License
 
