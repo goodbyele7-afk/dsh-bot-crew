@@ -67,4 +67,10 @@ export function apply(ctx, config = {}) {
     path: `${ROUTE_PREFIX}/group-avatar.png`,
     handler: h.groupAvatarImage,
   }), 'bot-crew: group avatar image');
+  ctx.effect(() => ctx.webServer.register({
+    kind: 'exact',
+    auth: 'required',
+    path: `${ROUTE_PREFIX}/vendor/three.classic.js`,
+    handler: h.threeVendorJs,
+  }), 'bot-crew: local three.js vendor bundle');
 }
