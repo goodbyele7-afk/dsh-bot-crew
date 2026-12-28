@@ -177,7 +177,7 @@ window.__ModuleLoader__.load({
 .bc-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 18px; border-bottom: 1px solid var(--dsw-alias-border-l1); background: var(--dsw-alias-bg-layer-1); flex: none; }
 .bc-stream { flex: 1; overflow-y: auto; padding: 16px 22px; display: flex; flex-direction: column; gap: 12px; }
 .bc-msg { display: flex; gap: 10px; align-items: flex-start; max-width: 88%; }
-.bc-msg[data-self="true"] { align-self: flex-end; flex-direction: row-reverse; }
+.bc-msg[data-self="true"] { align-self: flex-end; flex-direction: row-reverse; max-width: 82%; }
 .bc-avatar { width: 34px; height: 34px; border-radius: 10px; display: flex; align-items: center; justify-content: center; flex: none; background: var(--dsw-alias-bg-layer-1); border: 1px solid var(--dsw-alias-border-l1); overflow: hidden; position: relative; }
 .bc-avatar img { width: 24px; height: 24px; display: block; }
 .bc-bubble { background: var(--dsw-specific-bubble, var(--dsw-alias-bg-layer-2)); border: 1px solid var(--dsw-alias-border-l1); border-radius: 12px; padding: 8px 12px; min-width: 0; white-space: pre-wrap; word-break: break-word; line-height: 1.55; }
@@ -323,9 +323,7 @@ window.__ModuleLoader__.load({
       }
       const isUser = m.senderType === 'user';
       return h('div', { className: 'bc-msg', 'data-self': isUser ? 'true' : 'false' },
-        isUser
-          ? h('div', { className: 'bc-avatar', style: { background: 'var(--dsw-alias-brand-primary, #4d6bfe)', color: '#fff', fontWeight: 600 } }, '我')
-          : h(BrandAvatar, { brand, name: m.senderName || botName, iconUrl }),
+        !isUser && h(BrandAvatar, { brand, name: m.senderName || botName, iconUrl }),
         h('div', { className: 'bc-bubble', style: m.kind === 'error' ? { borderColor: 'var(--dsw-alias-state-error-primary, #dc2626)' } : undefined },
           isUser && m.queued && h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, marginBottom: 5, fontSize: 11, color: 'var(--dsw-alias-state-warn-primary, #d97706)' } },
             h('span', null, '⏳ 排队中（本轮结束后自动发送）'),
