@@ -24,7 +24,7 @@ Each Bot is a real DSH Agent session (not a fake single-shot prompt):
 
 | Feature | What it does |
 |---|---|
-| **Per-Bot model selection** | Assign models from DSH's model catalog per Bot. Switching models calls `model.select` on the live session, preserving context. |
+| **Per-Bot model selection** | Assign models from DSH's model catalog per Bot (including DeepSeek official account routes by default). Switching models calls `model.select` on the live session, preserving context. Set `allowOfficialDeepSeek: false` in plugin config to block official DeepSeek wallet routes; auto-recommended models and background history summaries never auto-select official wallet routes. |
 | **7 seeded brand personas** | First run seeds 7 personas: **Gemini, Grok, ChatGPT, Claude, DeepSeek, Kimi, Qwen** — with editable prompts and a one-click restore button. Create or delete custom Bots anytime. |
 | **Natural `@mention` handoffs** | Explicitly `@` specific Bots to talk to them directly. When nobody is `@`ed and a DeepSeek persona is in the group, DeepSeek speaks first and can `@` teammates to continue. Mentions fan out in bounded waves (concurrency 1–6, max turns 4–12 per group, configurable in group settings). |
 | **Team contract & anti-overwrite** | Every Bot receives a dynamic team prompt: group name, teammate roster, collaboration rules (coordinate rather than fight, stay in your role, **read a shared file before editing it**, use tools deliberately). |
@@ -117,7 +117,7 @@ Or via environment variables `BOT_CREW_DATA_DIR` and `BOT_CREW_WORK_ROOT`.
 
 ### 功能一览
 
-- **每个 Bot 单独选模型**：在「编辑」面板里自由挑选 DSH 已配置的供应商和模型；换模型只改当前会话模型绑定，**聊天记忆保留**。
+- **每个 Bot 单独选模型**：在「编辑」面板里自由挑选 DSH 已配置的供应商和模型（默认也开放 `deepseek-account` 官方渠道，可自行选择使用）；换模型只改当前会话模型绑定，**聊天记忆保留**。在插件配置里写 `allowOfficialDeepSeek: false` 可禁用官方渠道；自动推荐模型与后台自动总结群历史仍不会自动选官方钱包渠道。
 - **预置 7 位品牌人设**：首次打开自动预置 Gemini、Grok、ChatGPT、Claude、DeepSeek、Kimi、Qwen，人设可改、可一键恢复，也支持自建或删除 Bot。
 - **自然 `@` 接话**：你手动 `@` 谁就找谁；如果没人被 `@` 且群里有 DeepSeek，DeepSeek 会先用本人口吻回应，并在需要时自然 `@` 其他队友继续讨论。群设置里可调并发数（1–6）和最大轮数（4–12）。
 - **团队认知与防覆盖公约**：每个 Bot 的系统提示里实时注入「所在群名 + 队友花名册 + 协作公约」，要求它们先接住队友的话、不抢活，改共享文件前先读取最新内容，不盲目覆盖队友刚写的代码。

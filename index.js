@@ -12,7 +12,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 export function apply(ctx, config = {}) {
   const store = new CrewStore({ dataDir: config?.dataDir, workRoot: config?.workRoot });
-  const engine = new CrewEngine({ ctx, store, dataDir: store.dataDir });
+  const engine = new CrewEngine({ ctx, store, dataDir: store.dataDir, allowOfficialDeepSeek: config?.allowOfficialDeepSeek !== false });
   engine.init();
   ctx.effect(() => () => engine.dispose(), 'bot-crew: dispose engines & agents');
 

@@ -119,14 +119,18 @@ test('H3: pickDefaultModel never picks a DeepSeek model for Qwen via provider-na
   assert.notEqual(qNone.model, 'deepseek-v4.1-flash', 'never fallback Qwen to DeepSeek model');
 });
 
-test('H3b: engine.catalog() returns filtered list on FIRST call too (no DeepSeek official in dropdown)', async () => {
+test('H3b: engine.catalog() returns official DeepSeek in dropdown when allowOfficialDeepSeek=true, filters when false', async () => {
   const dir = tmpDir();
   const store = new CrewStore({ dataDir: dir });
   const rt = makeRuntime();
-  const engine = new CrewEngine({ ctx: rt.ctx, store, dataDir: dir });
+  const engine = new CrewEngine({ ctx: rt.ctx, store, dataDir: dir, allowOfficialDeepSeek: true });
   const list = await engine.catalog();
   assert.ok(list.some((m) => m.provider === 'workbuddy'), 'workbuddy present');
-  assert.ok(!list.some((m) => m.provider === 'deepseek-account'), 'deepseek-account must NOT be returned to UI dropdown');
+  assert.ok(list.some((m) => m.provider === 'deepseek-account'), 'deepseek-account IS selectable in dropdown when allowed');
+
+  const engineOff = new CrewEngine({ ctx: rt.ctx, store, dataDir: dir, allowOfficialDeepSeek: false });
+  const listOff = await engineOff.catalog();
+  assert.ok(!listOff.some((m) => m.provider === 'deepseek-account'), 'deepseek-account hidden when allowOfficialDeepSeek=false');
 });
 
 // ---------- 4. Model change does NOT reset bot memory ----------
