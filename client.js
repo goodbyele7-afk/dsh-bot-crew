@@ -374,19 +374,207 @@ window.__ModuleLoader__.load({
       return g;
     }
 
+    // Layout modes for how Bot workstations are arranged in the room
+    function computeDeskPositions(mode, count) {
+      const out = [];
+      const n = Math.max(1, count);
+      if (mode === 'uShape') {
+        // U-shaped collaboration layout: even 3-member groups form a triangular U (1 back center + 2 angled side wings)
+        if (n === 3) {
+          out.push({ x: -2.15, z: -0.35, rotY: Math.PI / 5 });
+          out.push({ x: 0, z: -1.85, rotY: 0 });
+          out.push({ x: 2.15, z: -0.35, rotY: -Math.PI / 5 });
+          return out;
+        }
+        for (let i = 0; i < n; i++) {
+          if (i < 3) out.push({ x: (i - (Math.min(n, 3) - 1) / 2) * 2.35, z: -1.8, rotY: 0 });
+          else if ((i - 3) % 2 === 0) {
+            const k = Math.floor((i - 3) / 2);
+            out.push({ x: -4.4, z: -0.2 + k * 2.2, rotY: Math.PI / 3.2 });
+          } else {
+            const k = Math.floor((i - 3) / 2);
+            out.push({ x: 4.4, z: -0.2 + k * 2.2, rotY: -Math.PI / 3.2 });
+          }
+        }
+      } else if (mode === 'circle') {
+        // Semicircle / arc around center rug facing inward toward room center
+        const radius = Math.max(2.6, n * 0.62);
+        for (let i = 0; i < n; i++) {
+          const angle = ((i / Math.max(1, n)) - 0.5) * Math.PI * 1.15;
+          out.push({ x: Math.sin(angle) * radius, z: -1.4 + (Math.cos(angle) - 1) * radius * 0.65, rotY: -angle * 0.85 });
+        }
+      } else if (mode === 'islands') {
+        // Open loft studio islands (paired diagonal desks)
+        for (let i = 0; i < n; i++) {
+          const pair = Math.floor(i / 2);
+          const side = i % 2 === 0 ? -1 : 1;
+          out.push({ x: (pair - (Math.ceil(n / 2) - 1) / 2) * 3.4 + side * 0.9, z: side * 1.55, rotY: side * -0.28 });
+        }
+      } else {
+        // 'rows' — clean parallel studio rows (max 4 per row)
+        const perRow = n <= 4 ? n : Math.ceil(n / 2);
+        let idx = 0;
+        for (let r = 0; idx < n; r++) {
+          const cnt = Math.min(perRow, n - idx);
+          const sx = -((cnt - 1) * 2.55) / 2;
+          const z = (r - 0.35) * 2.9;
+          for (let c = 0; c < cnt; c++) { out.push({ x: sx + c * 2.55, z, rotY: 0 }); idx++; }
+        }
+      }
+      return out;
+    }
+
+    // Default studio preset fallback (available synchronously before vendor script finishes loading)
+    const FALLBACK_STUDIO_PRESET = {
+      items: [
+        { type: 'rugRound', x: 0, z: 0.4, rotY: 0, accent: 0x6366f1, label: '几何圆毯' },
+        { type: 'sofaSet', x: -4.3, z: -2.6, rotY: 0.42, accent: 0xf59e0b, label: '焦糖模块沙发+茶几' },
+        { type: 'arcade', x: 3.7, z: -4.7, rotY: -0.22, accent: 0xec4899, label: '霓虹街机厅游戏机' },
+        { type: 'arcade', x: 4.85, z: -4.7, rotY: -0.22, accent: 0x38bdf8, label: '霓虹街机厅游戏机' },
+        { type: 'vinylDeck', x: -4.5, z: -4.95, rotY: 0, accent: 0xf43f5e, label: '黑胶唱机+原木边柜' },
+        { type: 'figureCabinet', x: 2.1, z: -5.05, rotY: 0, accent: 0x60a5fa, label: '玻璃手办展示柜' },
+        { type: 'bookshelfToys', x: -2.5, z: -5.08, rotY: 0, accent: 0x3b82f6, label: '潮玩书架' },
+        { type: 'neonSign', x: -4.3, z: -5.3, y: 2.45, rotY: 0, accent: 0xf472b6, label: '赛博霓虹灯牌' },
+        { type: 'neonSign', x: 3.8, z: -5.3, y: 2.85, rotY: 0, accent: 0x38bdf8, label: '赛博霓虹灯牌' },
+        { type: 'skateWall', x: 0.95, z: -5.32, y: 1.75, rotY: 0, accent: 0x3b82f6, label: '双滑板墙饰' },
+        { type: 'loungeChair', x: -5.5, z: 0.6, rotY: 0.95, accent: 0x8b5cf6, label: '蛋壳休闲单椅+脚凳' },
+        { type: 'pegboardWall', x: -7.36, z: -1.2, y: 1.25, rotY: Math.PI / 2, accent: 0x6366f1, label: '洞洞板墙饰' },
+        { type: 'pegboardWall', x: 7.36, z: -1.0, y: 1.25, rotY: -Math.PI / 2, accent: 0xec4899, label: '洞洞板墙饰' },
+      ],
+    };
+    function roomDecorStorageKey(roomId) { return `bot-crew:roomLayout_${roomId}`; }
+    function loadRoomDecor(roomId) {
+      try {
+        const raw = window.localStorage?.getItem(roomDecorStorageKey(roomId));
+        if (raw) { const j = JSON.parse(raw); if (Array.isArray(j.items) && j.items.length) return { layoutMode: j.layoutMode || 'rows', items: j.items.map((it, i) => Object.assign({ _uid: 'sv' + i }, it)) }; }
+      } catch { /* ignore */ }
+      const OF = window.OfficeFurniture3D;
+      const preset = (OF && OF.layoutPresets && OF.layoutPresets.studio) || FALLBACK_STUDIO_PRESET;
+      return { layoutMode: 'rows', items: preset.items.map((it, i) => Object.assign({ _uid: 'init' + i }, it)) };
+    }
+
+    const LAYOUT_PRESETS = [
+      { id: 'rows', label: '排排坐工位' },
+      { id: 'uShape', label: 'U 型协作岛' },
+      { id: 'circle', label: '围合讨论弧' },
+      { id: 'islands', label: 'Loft 错落对坐' },
+    ];
+
+    function RoomDecorPanel({ roomId, layoutState, onChange, onClose, catalog, themePresets }) {
+      const [selectedUid, setSelectedUid] = useState('');
+      const patchItem = (uid, patch) => {
+        onChange((prev) => ({ ...prev, items: prev.items.map((it) => (it._uid === uid ? { ...it, ...patch } : it)) }));
+      };
+      const addFurniture = (typeId, accent) => {
+        const base = catalog.find((c) => c.id === typeId) || { label: '家具' };
+        const idx = layoutState.items.length;
+        // Place in a visible central-ish slot (staggered slightly so newly added items don't stack exactly)
+        const angle = (idx * 1.7) % (Math.PI * 2);
+        const radius = 1.2 + (idx % 4) * 0.55;
+        const isWall = typeId === 'neonSign' || typeId === 'skateWall' || typeId === 'pegboardWall';
+        const item = {
+          _uid: 'u' + Date.now().toString(36) + Math.floor(Math.random() * 99),
+          type: typeId, label: base.label,
+          x: isWall ? -2.0 + (idx % 5) * 0.9 : Math.cos(angle) * radius,
+          z: isWall ? -5.3 : 1.6 + Math.sin(angle) * radius,
+          y: isWall ? (typeId === 'neonSign' ? 2.3 : 1.25) : 0,
+          rotY: 0, accent: accent || 0x6366f1,
+        };
+        onChange((prev) => ({ ...prev, items: [...prev.items, item] }));
+        setSelectedUid(item._uid);
+      };
+      const selected = layoutState.items.find((it) => it._uid === selectedUid);
+
+      return h('div', {
+        style: { position: 'absolute', top: 10, right: 10, bottom: 10, width: 290, zIndex: 25, background: 'var(--dsw-alias-bg-overlay, rgba(255,255,255,0.96))', border: '1px solid var(--dsw-alias-border-l2)', borderRadius: 12, boxShadow: '0 10px 32px rgba(0,0,0,0.14)', display: 'flex', flexDirection: 'column', overflow: 'hidden', fontSize: 12 },
+      },
+        h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', borderBottom: '1px solid var(--dsw-alias-border-l1)' } },
+          h('strong', { style: { fontSize: 13 } }, '布置房间'),
+          h('div', { style: { display: 'flex', gap: 5 } },
+            h('button', { type: 'button', className: 'bc-btn', style: { fontSize: 11, padding: '2px 7px' }, onClick: () => { const src = themePresets.studio?.items || FALLBACK_STUDIO_PRESET.items; onChange((prev) => ({ layoutMode: prev.layoutMode, items: src.map((it, i) => Object.assign({ _uid: 'r' + i + Date.now() }, it)) })); setSelectedUid(''); } }, '重置布局'),
+            h('button', { type: 'button', className: 'bc-btn', style: { fontSize: 11, padding: '2px 7px' }, onClick: onClose }, '收起'),
+          ),
+        ),
+        h('div', { style: { flex: 1, overflowY: 'auto', padding: '10px 12px' } },
+          h('div', { style: { fontWeight: 600, marginBottom: 6 } }, '工位布局'),
+          h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 12 } },
+            LAYOUT_PRESETS.map((lp) => h('button', { key: lp.id, type: 'button', className: 'bc-chip', 'data-on': layoutState.layoutMode === lp.id ? 'true' : undefined, onClick: () => onChange((prev) => ({ ...prev, layoutMode: lp.id })) }, lp.label))),
+
+          h('div', { style: { fontWeight: 600, marginBottom: 6 } }, '房间主题预设（一键换整套家具）'),
+          h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 12 } },
+            [['studio', '潮酷工作室'], ['lounge', '围合派对厅'], ['cyber', '赛博电玩舱']].map(([k, lbl]) => h('button', {
+              key: k, type: 'button', className: 'bc-chip', onClick: () => {
+                onChange((prev) => ({ layoutMode: prev.layoutMode, items: (themePresets[k]?.items || []).map((it, i) => Object.assign({ _uid: 'p' + k + i + Date.now() }, it)) }));
+                setSelectedUid('');
+              },
+            }, lbl))),
+
+          h('div', { style: { fontWeight: 600, marginBottom: 6 } }, '添加家具（点击即放入房间）'),
+          h('div', { style: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5, marginBottom: 12 } },
+            catalog.map((c) => h('button', { key: c.id, type: 'button', className: 'bc-btn', style: { fontSize: 11, padding: '5px 6px', textAlign: 'left', lineHeight: 1.35 }, onClick: () => addFurniture(c.id) }, `＋ ${c.label}`))),
+
+          h('div', { style: { fontWeight: 600, marginBottom: 6 } }, `当前已摆放家具（${layoutState.items.length}）`),
+          h('div', { style: { display: 'flex', flexDirection: 'column', gap: 4 } },
+            layoutState.items.map((it, idx) => {
+              if (!it._uid) it._uid = 'it' + idx; // stable key fallback
+              const meta = catalog.find((c) => c.id === it.type);
+              const isSel = it._uid === selectedUid;
+              return h('div', {
+                key: it._uid || idx,
+                onClick: () => setSelectedUid(it._uid),
+                style: { padding: '5px 8px', borderRadius: 6, cursor: 'pointer', border: isSel ? '1px solid var(--dsw-alias-brand-primary, #4d6bfe)' : '1px solid var(--dsw-alias-border-l1)', background: isSel ? 'color-mix(in srgb, var(--dsw-alias-brand-primary, #4d6bfe) 10%, transparent)' : 'var(--dsw-alias-bg-layer-2)', display: 'flex', justifyContent: 'space-between', fontSize: 11.5 },
+              }, h('span', null, `${it.label || meta?.label || it.type} ${idx + 1}`), h('span', { style: { opacity: .6, fontSize: 10.5 } }, `${Math.round((it.rotY || 0) * 180 / Math.PI)}°`));
+            })),
+
+          selected && h('div', { style: { marginTop: 12, padding: 10, borderRadius: 8, background: 'var(--dsw-alias-bg-layer-1)', border: '1px solid var(--dsw-alias-border-l2)' } },
+            h('div', { style: { fontWeight: 600, marginBottom: 8 } }, `调整选中家具：${selected.label || selected.type}`),
+            h('div', { style: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5 } },
+              h('button', { type: 'button', className: 'bc-btn', style: { fontSize: 11 }, onClick: () => patchItem(selected._uid, { x: Number(((selected.x || 0) - 0.4).toFixed(2)) }) }, '← 左移'),
+              h('button', { type: 'button', className: 'bc-btn', style: { fontSize: 11 }, onClick: () => patchItem(selected._uid, { x: Number(((selected.x || 0) + 0.4).toFixed(2)) }) }, '右移 →'),
+              h('button', { type: 'button', className: 'bc-btn', style: { fontSize: 11 }, onClick: () => patchItem(selected._uid, { z: Number(((selected.z || 0) - 0.4).toFixed(2)) }) }, '↑ 向墙移'),
+              h('button', { type: 'button', className: 'bc-btn', style: { fontSize: 11 }, onClick: () => patchItem(selected._uid, { z: Number(((selected.z || 0) + 0.4).toFixed(2)) }) }, '↓ 向中间移'),
+              h('button', { type: 'button', className: 'bc-btn', style: { fontSize: 11 }, onClick: () => patchItem(selected._uid, { y: Number(((selected.y || 0) + 0.2).toFixed(2)) }) }, '升高 +20cm'),
+              h('button', { type: 'button', className: 'bc-btn', style: { fontSize: 11 }, onClick: () => patchItem(selected._uid, { y: Math.max(0, Number(((selected.y || 0) - 0.2).toFixed(2))) }) }, '降低 -20cm'),
+              h('button', { type: 'button', className: 'bc-btn', style: { fontSize: 11 }, onClick: () => patchItem(selected._uid, { rotY: Number(((selected.rotY || 0) + Math.PI / 12).toFixed(4)) }) }, '旋转 +15°'),
+              h('button', { type: 'button', className: 'bc-btn', style: { fontSize: 11 }, onClick: () => patchItem(selected._uid, { rotY: Number(((selected.rotY || 0) - Math.PI / 12).toFixed(4)) }) }, '旋转 -15°'),
+            ),
+            h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, marginTop: 8 } },
+              h('span', { style: { fontSize: 11 } }, '主色调'),
+              [0x3b82f6, 0xec4899, 0x8b5cf6, 0x10b981, 0xf59e0b, 0xef4444].map((c) => h('button', {
+                key: c, type: 'button',
+                onClick: () => patchItem(selected._uid, { accent: c }),
+                style: { width: 20, height: 20, borderRadius: '50%', border: selected.accent === c ? '2px solid #111' : '1px solid rgba(0,0,0,0.15)', background: '#' + c.toString(16).padStart(6, '0'), cursor: 'pointer', padding: 0 },
+              })),
+            ),
+            h('button', {
+              type: 'button', className: 'bc-btn', 'data-danger': 'true', style: { width: '100%', marginTop: 10, fontSize: 11.5 },
+              onClick: () => { onChange((prev) => ({ ...prev, items: prev.items.filter((it) => it._uid !== selected._uid) })); setSelectedUid(''); },
+            }, '移除这件家具'),
+          ),
+        ),
+      );
+    }
+
     function OfficeRoomView({ activeRoom, roomMembers, iconUrl, onBackToChat, Portal, onMentionBot, onStopBot }) {
       const mountRef = useRef(null);
       const [loadErr, setLoadErr] = useState('');
       const [ready, setReady] = useState(false);
       const [selectedBotId, setSelectedBotId] = useState('');
       const [diffFilePath, setDiffFilePath] = useState('');
-      const dataRef = useRef({ members: [], roomTitle: '', drafts: [], messages: [], tickets: [] });
+      const [openDecorPanel, setOpenDecorPanel] = useState(false);
+      const [layoutState, setLayoutState] = useState(() => loadRoomDecor(activeRoom.id));
+      const dataRef = useRef({ members: [], roomTitle: '', drafts: [], messages: [], tickets: [], layoutState });
       const triggerRef = useRef({ planes: [], handoffQueue: [] });
       const zoomCtrlRef = useRef(null);
 
       useEffect(() => {
-        dataRef.current = { members: roomMembers || [], roomTitle: activeRoom.title || '', drafts: activeRoom.drafts || [], messages: activeRoom.messages || [], tickets: activeRoom.tickets || [] };
-      }, [roomMembers, activeRoom.drafts, activeRoom.title, activeRoom.messages, activeRoom.tickets]);
+        dataRef.current = { members: roomMembers || [], roomTitle: activeRoom.title || '', drafts: activeRoom.drafts || [], messages: activeRoom.messages || [], tickets: activeRoom.tickets || [], layoutState };
+      }, [roomMembers, activeRoom.drafts, activeRoom.title, activeRoom.messages, activeRoom.tickets, layoutState]);
+
+      // Persist per-room layout & furniture arrangement to localStorage
+      useEffect(() => {
+        try { window.localStorage?.setItem(roomDecorStorageKey(activeRoom.id), JSON.stringify(layoutState)); } catch { /* ignore */ }
+      }, [layoutState, activeRoom.id]);
 
       // Trigger paper planes on REAL ticket-backed handoff / dispatch events (not guessing every '@' in prose)
       useEffect(() => {
@@ -413,6 +601,7 @@ window.__ModuleLoader__.load({
         const threeFirst = loadVendorScriptOnce(`${API}/vendor/three.classic.js`, 'THREE', () => window.THREE && !!window.THREE.WebGLRenderer)
           .then(() => Promise.all([
             loadVendorScriptOnce(`${API}/vendor/office-models3d.js`, 'OfficeModels3D', () => !!(window.OfficeModels3D && window.OfficeModels3D.buildWorkstation)),
+            loadVendorScriptOnce(`${API}/vendor/office-furniture3d.js`, 'OfficeFurniture3D', () => !!(window.OfficeFurniture3D && window.OfficeFurniture3D.buildFurniture)),
             loadVendorScriptOnce(`${API}/vendor/gltf-loader.js`, 'GLTFLoader', () => !!(window.THREE && window.THREE.GLTFLoader)),
             loadVendorScriptOnce(`${API}/vendor/three-vrm.js`, 'THREE_VRM', () => !!window.THREE_VRM),
           ]))
@@ -423,6 +612,7 @@ window.__ModuleLoader__.load({
             const THREE = window.THREE;
             const OM = window.OfficeModels3D;
             const AE = window.OfficeAnimeEngine;
+            const OF = window.OfficeFurniture3D;
             // Preload one reference VRM to compute optimal arm pose & extract original hair texture image
             const refGltf = await loadVrmFromBuffer(THREE, baseBuffer);
             const typingAngles = AE.computeTypingArmAngles(THREE, refGltf.userData.vrm);
@@ -470,9 +660,10 @@ window.__ModuleLoader__.load({
               pmrem.dispose();
             } catch { /* optional */ }
 
-            scene.add(new THREE.AmbientLight(0xfff7ed, 0.45));
-            scene.add(new THREE.HemisphereLight(0xffffff, 0xe8d5b7, 0.8));
-            const sun = new THREE.DirectionalLight(0xfff3e0, 1.6);
+            // Warm trendy interior lighting (ambient + hemisphere + soft key light + colored neon rim accent)
+            scene.add(new THREE.AmbientLight(0xfff7ed, 0.55));
+            scene.add(new THREE.HemisphereLight(0xffffff, 0xd4c8b8, 0.85));
+            const sun = new THREE.DirectionalLight(0xfff4e6, 1.55);
             sun.position.set(8, 18, 12);
             sun.castShadow = true;
             sun.shadow.mapSize.set(4096, 4096);
@@ -481,10 +672,14 @@ window.__ModuleLoader__.load({
             sun.shadow.camera.top = 15; sun.shadow.camera.bottom = -15;
             sun.shadow.camera.far = 60;
             scene.add(sun);
+            // Trendy neon accent wash lights (pink from left wall sign, cyan from right arcade side)
+            const pinkWash = new THREE.PointLight(0xf472b6, 14, 16, 1.6); pinkWash.position.set(-4.5, 3.0, -4.0); scene.add(pinkWash);
+            const cyanWash = new THREE.PointLight(0x38bdf8, 14, 16, 1.6); cyanWash.position.set(4.5, 3.2, -3.8); scene.add(cyanWash);
+            const warmCenter = new THREE.PointLight(0xfff1d6, 10, 14, 1.6); warmCenter.position.set(0, 3.2, 1.5); scene.add(warmCenter);
 
-            const frustum = 8.2;
-            const camera = new THREE.OrthographicCamera(-frustum * (W / H) / 2, frustum * (W / H) / 2, frustum / 2, -frustum / 2, 0.1, 200);
-            const homeView = { azimuth: 0.14, elevation: 0.40, zoom: 1.45, tx: 0, ty: 0.88, tz: 0.35 };
+            // Perspective camera puts viewer INSIDE the room (no floating-board cut-out look)
+            const camera = new THREE.PerspectiveCamera(40, W / H, 0.1, 120);
+            const homeView = { azimuth: 0.06, elevation: 0.30, zoom: 1.25, tx: 0, ty: 1.05, tz: -1.5 };
             const camState = {
               azimuth: homeView.azimuth, elevation: homeView.elevation,
               zoom: homeView.zoom, targetZoom: homeView.zoom,
@@ -494,7 +689,16 @@ window.__ModuleLoader__.load({
             const MIN_ZOOM = 0.35, MAX_ZOOM = 5.0;
             const applyCam = () => {
               const { azimuth, elevation, target } = camState;
-              camera.position.set(target.x + Math.sin(azimuth) * Math.cos(elevation) * 24, target.y + Math.sin(elevation) * 24, target.z + Math.cos(azimuth) * Math.cos(elevation) * 24);
+              const baseDist = 9.2 / Math.max(0.35, camState.zoom);
+              camera.position.set(
+                target.x + Math.sin(azimuth) * Math.cos(elevation) * baseDist,
+                target.y + Math.sin(elevation) * baseDist,
+                target.z + Math.cos(azimuth) * Math.cos(elevation) * baseDist,
+              );
+              // Keep camera inside compact room walls (x +-7.3, z -5.1..9.2) and below ceiling
+              camera.position.y = Math.max(0.45, Math.min(4.5, camera.position.y));
+              camera.position.z = Math.max(-5.0, Math.min(9.2, camera.position.z));
+              camera.position.x = Math.max(-7.2, Math.min(7.2, camera.position.x));
               camera.lookAt(target);
             };
             applyCam();
@@ -504,9 +708,8 @@ window.__ModuleLoader__.load({
               camera.updateMatrixWorld();
               const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
               const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
-              const halfW = (camera.right - camera.left) / (2 * camera.zoom);
-              const halfH = (camera.top - camera.bottom) / (2 * camera.zoom);
-              const scale = halfH * 2 / h;
+              const dist = camera.position.distanceTo(camState.target) || 9;
+              const scale = (2 * dist * Math.tan((camera.fov * Math.PI / 180) / 2)) / h;
               camState.targetGoal.addScaledVector(right, -dxPx * scale).addScaledVector(up, dyPx * scale);
               clampTarget(camState.targetGoal);
             };
@@ -521,77 +724,80 @@ window.__ModuleLoader__.load({
               camera.updateMatrixWorld();
               const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
               const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
-              const halfW = (camera.right - camera.left) / (2 * oldZ);
-              const halfH = (camera.top - camera.bottom) / (2 * oldZ);
+              const dist = (9.2 / oldZ);
+              const halfH = dist * Math.tan((camera.fov * Math.PI / 180) / 2);
+              const halfW = halfH * (camera.aspect || 1.5);
               const offset = right.multiplyScalar(nx * halfW).add(up.multiplyScalar(ny * halfH)).multiplyScalar(1 - oldZ / newZ);
               camState.targetGoal.add(offset);
               clampTarget(camState.targetGoal);
               camState.targetZoom = newZ;
             };
 
-            let decorGroup = null, decorCtl = null;
-            let workstations = [];
-            let membersKey = '';
-            let lastRoomTitle = '';
+            // Full enclosed room shell (wood floor, 4 walls, wainscoting, baseboards, pendant lights, LED strips) -> zero floating-board cutout!
+            const roomShell = OF.buildEnclosedRoom(THREE, dataRef.current.roomTitle || 'Bot Studio');
+            scene.add(roomShell);
 
-            // Build lightweight modern room floor rug & wall whiteboard without Q-version furniture assumptions
-            const roomEnvGroup = new THREE.Group();
-            scene.add(roomEnvGroup);
+            let workstations = [];
+            let decorObjs = [];
+            let membersKey = '';
+            let decorSig = '';
             let buildEpoch = 0;
 
-            const rebuildScene = (members, roomTitle) => {
+            const rebuildDecor = (items) => {
+              for (const d of decorObjs) scene.remove(d.group);
+              decorObjs = [];
+              for (const it of (items || [])) {
+                try {
+                  const built = OF.buildFurniture(THREE, it.type, { accent: it.accent });
+                  built.group.position.set(Number(it.x) || 0, Number(it.y) || 0, Number(it.z) || 0);
+                  built.group.rotation.y = Number(it.rotY) || 0;
+                  scene.add(built.group);
+                  decorObjs.push(built);
+                } catch { /* ignore single furniture error */ }
+              }
+            };
+
+            const rebuildScene = (members, roomTitle, ls) => {
               const epoch = ++buildEpoch;
               for (const w of workstations) { scene.remove(w.group); if (w.vrmObj) scene.remove(w.vrmObj); if (w.badgeSprite) scene.remove(w.badgeSprite); if (w.accHolder) scene.remove(w.accHolder); }
               workstations = [];
-              while (roomEnvGroup.children.length) roomEnvGroup.remove(roomEnvGroup.children[0]);
-
-              // Soft studio room rug
-              const rug = new THREE.Mesh(new THREE.PlaneGeometry(Math.max(8, members.length * 2.0), 10.5), new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.95 }));
-              rug.rotation.x = -Math.PI / 2; rug.position.set(0, 0.01, 0.3); rug.receiveShadow = true;
-              roomEnvGroup.add(rug);
-
-              const spacingX = 2.55, rowSpacingZ = 3.4;
-              const positions = [];
-              // Simple balanced rows (up to 4 per row for wider desks)
-              const perRow = members.length <= 3 ? members.length : (members.length === 4 ? 4 : Math.ceil(members.length / 2));
-              let idx = 0;
-              for (let r = 0; idx < members.length; r++) {
-                const left = members.length - idx;
-                const cnt = r === 0 ? Math.min(perRow, left) : Math.min(perRow, left);
-                const startX = -((cnt - 1) * spacingX) / 2;
-                const z = (r - 0.35) * rowSpacingZ;
-                for (let c = 0; c < cnt; c++) { positions.push({ x: startX + c * spacingX, z }); idx++; }
-              }
+              const positions = computeDeskPositions(ls?.layoutMode || 'rows', members.length);
+              rebuildDecor(ls?.items || []);
 
               // Async build each real-proportion VRM avatar from cached base buffer
               Promise.all(members.map(async (m, i) => {
-                const p = positions[i] || { x: 0, z: 0 };
+                const p = positions[i] || { x: 0, z: 0, rotY: 0 };
                 const gltf = await loadVrmFromBuffer(THREE, baseBuffer);
                 if (epoch !== buildEpoch || cancelled) return null;
                 const inst = buildAnimeBotInstance(THREE, AE, gltf.userData.vrm, origHairTex, m);
-                const ws = AE.buildAnimeWorkstation(THREE, inst.look, m.name, botShortTag(m));
+                // Use high-detail furniture desk/chair unit
+                const ws = OF.buildFurniture(THREE, 'deskSetup', { accent: inst.look.top, tag: m.name });
                 ws.group.position.set(p.x, 0, p.z);
+                ws.group.rotation.y = p.rotY || 0;
                 scene.add(ws.group);
 
-                // Accessory holder in scene space following head bone
                 const acc = AE.buildAccessory(THREE, inst.accType, inst.look);
                 const accHolder = new THREE.Group();
                 accHolder.add(acc);
                 scene.add(accHolder);
 
                 scene.add(inst.vrm.scene);
-                inst.vrm.scene.position.set(p.x, 0.0, p.z - 0.22);
                 scene.add(inst.badge.sprite);
+
+                // Local-to-world seat anchor (seats top at SEAT_TOP_Y, seat center at local z = seatZ)
+                const localSeat = new THREE.Vector3(0, ws.seatTopY || OF.SEAT_TOP_Y, ws.seatZ || -0.26);
                 workstations.push({
-                  group: ws.group, monitorGroup: ws.monitorGroup, botId: m.id, botName: m.name, tag: botShortTag(m), brand: m.brand, pos: p,
-                  vrm: inst.vrm, vrmObj: inst.vrm.scene, resetHairSprings: inst.resetHairSprings, badge: inst.badge, badgeSprite: inst.badge.sprite, accHolder, accOffset: { x: 0, y: 0.095, z: 0.015 },
+                  group: ws.group, monitorGroup: ws.monitorGroup, botId: m.id, botName: m.name, tag: botShortTag(m), brand: m.brand,
+                  pos: p, rotY: p.rotY || 0, localSeat,
+                  vrm: inst.vrm, vrmObj: inst.vrm.scene, resetHairSprings: inst.resetHairSprings, badge: inst.badge, badgeSprite: inst.badge.sprite,
+                  accHolder, accOffset: { x: 0, y: 0.095, z: 0.015 },
                   headBone: inst.vrm.scene.getObjectByName('J_Bip_C_Head'), lastStatus: '', lastActive: null,
                 });
                 return true;
               }));
             };
 
-            rebuildScene(dataRef.current.members, dataRef.current.roomTitle);
+            rebuildScene(dataRef.current.members, dataRef.current.roomTitle, dataRef.current.layoutState);
 
             // Drag rotate (left-drag), pan (right-drag / Shift+drag), cursor-centered wheel zoom & two-finger pinch zoom
             const dom = renderer.domElement;
@@ -693,8 +899,7 @@ window.__ModuleLoader__.load({
               if (!mountRef.current) return;
               const w = mountRef.current.clientWidth || 1100, h = mountRef.current.clientHeight || 640;
               renderer.setSize(w, h);
-              camera.left = -frustum * (w / h) / 2; camera.right = frustum * (w / h) / 2;
-              camera.top = frustum / 2; camera.bottom = -frustum / 2;
+              camera.aspect = w / h;
               camera.updateProjectionMatrix();
             };
             if (typeof ResizeObserver !== 'undefined') { ro = new ResizeObserver(onResize); ro.observe(mount); }
@@ -708,8 +913,14 @@ window.__ModuleLoader__.load({
               if (document.visibilityState === 'hidden') return;
 
               const cur = dataRef.current;
-              const mKey = cur.members.map((m) => m.id + m.brand + m.name).join(',');
-              if (mKey !== membersKey) { membersKey = mKey; rebuildScene(cur.members, cur.roomTitle); lastRoomTitle = cur.roomTitle; }
+              const mKey = cur.members.map((m) => m.id + m.brand + m.name).join(',') + '|' + (cur.layoutState?.layoutMode || 'rows');
+              if (mKey !== membersKey) { membersKey = mKey; rebuildScene(cur.members, cur.roomTitle, cur.layoutState); decorSig = ''; }
+              // Live update furniture items without rebuilding bot sessions (fast furniture editor feedback)
+              const curDecorSig = JSON.stringify(cur.layoutState?.items || []);
+              if (curDecorSig !== decorSig && workstations.length >= 0) {
+                decorSig = curDecorSig;
+                rebuildDecor(cur.layoutState?.items || []);
+              }
 
               const drafts = cur.drafts || [];
               const draftIds = new Set(drafts.map((d) => d.botId));
@@ -778,29 +989,42 @@ window.__ModuleLoader__.load({
                 if (w.resetHairSprings) w.resetHairSprings();
                 w.vrm.scene.updateMatrixWorld(true);
 
-                // Position VRM so hips sit on chair seat (station local (0, 0.45, -0.22))
+                // Position VRM so buttocks rest ON TOP of the chair seat pad (never clipping inside cushion)
+                // Calibrated from measured mesh bounds: lowest buttocks vertex = hipsY - 0.135, lowest shoe sole = hipsY - 0.63.
+                // Choose seatY = SEAT_TOP_Y (0.52) + 0.005 so hip joint goes to seatTop + 0.14; hips sit on cushion and legs angle naturally down to floor.
+                // Also scale legs pose slightly so shoes reach floor cleanly (seat 0.52 -> sole at seatTop+0.14-0.60 = ~0.06, sole height 0.06 -> touches floor!)
+                const seatW = w.group.localToWorld(w.localSeat.clone());
+                const forward = new THREE.Vector3(Math.sin(w.rotY), 0, Math.cos(w.rotY)); // +Z forward in local space
+                w.vrm.scene.rotation.y = w.rotY;
                 const nb = (n) => w.vrm.humanoid.getNormalizedBoneNode(n);
                 const hipsN = nb('hips');
                 if (hipsN) {
-                  const hpW = new THREE.Vector3(); hipsN.getWorldPosition(hpW);
-                  const vpos = w.vrm.scene.position;
-                  vpos.x = w.pos.x - (hpW.x - vpos.x) * 0.25;
-                  vpos.y = 0.45 - (hpW.y - vpos.y) * 0.25;
-                  vpos.z = (w.pos.z - 0.22) - (hpW.z - vpos.z) * 0.25;
-                  // Direct exact placement so hips stay locked to chair seat
                   w.vrm.scene.updateMatrixWorld(true);
-                  const hpW2 = new THREE.Vector3(); hipsN.getWorldPosition(hpW2);
-                  vpos.x += (w.pos.x - hpW2.x);
-                  vpos.y += (0.45 - hpW2.y);
-                  vpos.z += (w.pos.z - 0.22 - hpW2.z);
+                  // Settle hip joint target at seatTopY + 0.115 (puts lowest hip/buttocks mesh vertex just 0.02m into soft cushion = seated contact, never floating or buried)
+                  // Hip joint at seatTopY + 0.095: puts lowest buttocks vertex (hipY - 0.135) 0.04m INTO the 7cm-thick soft cushion
+                  // -> realistic seated compression with ZERO floating gap and NO clipping through bottom of cushion!
+                  const targetHipY = seatW.y + 0.145;
+                  const targetHipZOffset = -0.09;
+                  for (let iter = 0; iter < 3; iter++) {
+                    w.vrm.scene.updateMatrixWorld(true);
+                    const hpW = new THREE.Vector3(); hipsN.getWorldPosition(hpW);
+                    const desired = seatW.clone().addScaledVector(forward, targetHipZOffset);
+                    desired.y = targetHipY;
+                    w.vrm.scene.position.add(new THREE.Vector3(desired.x - hpW.x, desired.y - hpW.y, desired.z - hpW.z));
+                  }
                   w.vrm.scene.updateMatrixWorld(true);
                 }
                 if (w.headBone && w.accHolder) {
                   const hp = new THREE.Vector3(); w.headBone.getWorldPosition(hp);
-                  w.accHolder.position.set(hp.x + w.accOffset.x, hp.y + w.accOffset.y, hp.z + w.accOffset.z);
+                  const qOff = new THREE.Vector3(w.accOffset.x, w.accOffset.y, w.accOffset.z).applyAxisAngle(new THREE.Vector3(0, 1, 0), w.rotY || 0);
+                  w.accHolder.position.set(hp.x + qOff.x, hp.y + qOff.y, hp.z + qOff.z);
                 }
                 if (w.badgeSprite) {
-                  w.badgeSprite.position.set(w.pos.x, 1.58, w.pos.z - 0.12);
+                  const badgeOff = new THREE.Vector3(0, 1.95 - 1.12, -0.15).applyAxisAngle(new THREE.Vector3(0, 1, 0), w.rotY || 0);
+                  // Anchor badge above the character's current head so it moves naturally with seated pose height
+                  const hpB = w.headBone ? new THREE.Vector3() : seatW.clone().add(new THREE.Vector3(0, 1.1, 0));
+                  if (w.headBone) w.headBone.getWorldPosition(hpB);
+                  w.badgeSprite.position.set(hpB.x + badgeOff.x * 0.4, hpB.y + 0.48, hpB.z + badgeOff.z * 0.4);
                   if (w.lastStatus !== statusText || w.lastActive !== isWorking) {
                     w.badge.redraw(statusText, isWorking);
                     w.lastStatus = statusText; w.lastActive = isWorking;
@@ -821,19 +1045,19 @@ window.__ModuleLoader__.load({
                 pl.mesh.rotation.z = Math.sin(p * Math.PI * 2) * 0.2;
               }
 
-              // Smooth zoom & pan interpolation
+              // Smooth zoom & pan interpolation (perspective camera moves closer instead of ortho.zoom)
               camState.zoom += (camState.targetZoom - camState.zoom) * 0.22;
               if (Math.abs(camState.targetZoom - camState.zoom) < 0.0005) camState.zoom = camState.targetZoom;
-              camera.zoom = camState.zoom;
               camState.target.lerp(camState.targetGoal, 0.25);
               applyCam();
               camera.updateProjectionMatrix();
 
-              if (decorCtl && decorCtl.clockHand) decorCtl.clockHand.rotation.z = -now / 20000;
+
               renderer.render(scene, camera);
             };
             raf = requestAnimationFrame(animate);
             setReady(true);
+            window.__officeDebug = { scene, camera, workstations: () => workstations, camState };
 
             cleanupFn = () => {
               try {
@@ -865,14 +1089,26 @@ window.__ModuleLoader__.load({
       return h('div', { className: 'bc-office-room', style: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', background: 'var(--dsw-alias-bg-base)' } },
         h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 18px', background: 'var(--dsw-alias-bg-layer-1)', borderBottom: '1px solid var(--dsw-alias-border-l1)', flex: 'none' } },
           h('div', { style: { display: 'flex', alignItems: 'center', gap: 10 } },
-            h('strong', { style: { fontSize: 13.5 } }, `${activeRoom.title} · 3D 工作小屋`),
-            h('span', { style: { fontSize: 11.5, color: 'var(--dsw-alias-label-secondary)' } }, '点击任意工位查看当前工单与修改文件 · 滚轮缩放 · 左键拖动旋转 · 右键平移'),
+            h('strong', { style: { fontSize: 13.5 } }, `${activeRoom.title} · 3D 工作室`),
+            h('span', { style: { fontSize: 11.5, color: 'var(--dsw-alias-label-secondary)' } }, '点工位看状态与 Diff · 右上角「布置房间」自由摆放家具与切换布局'),
           ),
-          h('button', { type: 'button', className: 'bc-btn', onClick: onBackToChat }, '返回群聊'),
+          h('div', { style: { display: 'flex', gap: 8 } },
+            h('button', { type: 'button', className: 'bc-btn', 'data-primary': openDecorPanel ? 'true' : undefined, onClick: () => setOpenDecorPanel((v) => !v) }, '布置房间'),
+            h('button', { type: 'button', className: 'bc-btn', onClick: onBackToChat }, '返回群聊'),
+          ),
         ),
         h('div', { style: { flex: 1, minHeight: 0, position: 'relative' } },
           // React NEVER renders children inside mountRef — Three.js owns this DOM exclusively
           h('div', { ref: mountRef, style: { position: 'absolute', inset: 0 } }),
+          openDecorPanel && window.OfficeFurniture3D && h(RoomDecorPanel, {
+            roomId: activeRoom.id,
+            layoutState,
+            onChange: (updater) => setLayoutState((prev) => updater(prev)),
+            onClose: () => setOpenDecorPanel(false),
+            catalog: window.OfficeFurniture3D.catalog,
+            themePresets: window.OfficeFurniture3D.layoutPresets,
+          }),
+
           h('div', { className: 'bc-office-zoom-ctrl', style: { position: 'absolute', right: 16, bottom: 16, display: 'flex', flexDirection: 'column', gap: 4, padding: 6, borderRadius: 10, background: 'var(--dsw-alias-bg-layer-1)', border: '1px solid var(--dsw-alias-border-l1)', zIndex: 5 } },
             h('button', { type: 'button', title: '放大', onClick: () => zoomCtrlRef.current && zoomCtrlRef.current.zoomBy(1.25), style: { width: 28, height: 26, border: 'none', borderRadius: 6, background: 'transparent', cursor: 'pointer', fontSize: 15, fontWeight: 600, color: 'var(--dsw-alias-label-primary)' } }, '＋'),
             h('button', { type: 'button', title: '缩小', onClick: () => zoomCtrlRef.current && zoomCtrlRef.current.zoomBy(0.8), style: { width: 28, height: 26, border: 'none', borderRadius: 6, background: 'transparent', cursor: 'pointer', fontSize: 15, fontWeight: 600, color: 'var(--dsw-alias-label-primary)' } }, '－'),

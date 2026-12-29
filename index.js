@@ -84,6 +84,7 @@ export function apply(ctx, config = {}) {
   }), 'bot-crew: 3D office models module');
   for (const [slug, handlerName] of [
     ['/vendor/office-anime-engine.js', 'threeVendorJs'],
+    ['/vendor/office-furniture3d.js', 'threeVendorJs'],
     ['/vendor/gltf-loader.js', 'threeVendorJs'],
     ['/vendor/three-vrm.js', 'threeVendorJs'],
     ['/assets/anime/base.vrm', 'animeBaseModel'],
