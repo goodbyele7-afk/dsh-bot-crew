@@ -163,7 +163,7 @@ test('crew_handoff resolves bot, checks files, creates ticket and terminates run
     fromBotId: selfBot.id, toBotId: 'b-dev', kind: 'task', instruction: '实现登录', files: ['src/a.js'], summary: '登录模块',
   });
   assert.equal(ticketApi.calls.assertFilesAvailable.length, 1);
-  assert.equal(ticketApi.calls.assertFilesAvailable[0].toBotId, 'b-dev');
+  assert.equal(ticketApi.calls.assertFilesAvailable[0].toBotId, undefined, 'availability check excludes no bot so locked files are never double-assigned');
   assert.equal(ticketApi.calls.assertFilesAvailable[0].projectDir, '/proj');
   assert.equal(runtime.handoffCount, 1);
   assert.deepEqual(runtime.dispatchedTicketIds, ['T-1']);
@@ -251,7 +251,7 @@ test('crew_report_done with no open tickets still returns ok and terminates clea
   assert.equal(typeof res.message, 'string');
   assert.ok(res.message.length > 0);
   assert.equal(ticketApi.calls.complete.length, 0);
-  assert.equal(runtime.terminateRun, true);
+  assert.equal(runtime.terminateRun, false, 'no-ticket report_done must NOT terminate the turn (prevents killing normal summary turns)');
 });
 
 test('crew_ask creates consult ticket, records target and terminates run', () => {

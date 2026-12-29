@@ -199,8 +199,9 @@ test('Member forgetting crew_report_done is auto-closed at turn end so lead neve
   const grp = store.createGroup({ title: '忘交差测试', botIds: [ds.id, kimi.id] });
   await engine.sendUserMessage(grp.id, '整理一下笔记', []);
   const r = store.getRoom(grp.id);
-  assert.ok((r.tickets || []).every((t) => t.status === 'done'), 'forgotten tickets auto-closed to done');
-  assert.ok(r.messages.some((m) => m.text === '收到，全部完成！'), 'lead still woken up and summarized');
+  assert.ok((r.tickets || []).every((t) => t.status !== 'open'), 'forgotten tickets leave open state so lead never hangs');
+  assert.ok((r.tickets || []).some((t) => t.status === 'awaiting_review'), 'forgotten tickets marked awaiting_review instead of fake done');
+  assert.ok(r.messages.some((m) => m.text === '收到，全部完成！'), 'lead still woken up and summarized (told honestly which are unverified)');
 });
 
 

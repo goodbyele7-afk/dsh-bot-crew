@@ -26,8 +26,8 @@ test('legacy kind=dispatch cards are purged on store load and never rendered as 
   assert.ok(!msgs.some((m) => m.kind === 'dispatch'), 'legacy dispatch card purged from history');
   assert.equal(msgs.filter((m) => m.kind === 'bot').length, 1, 'only ONE bot reply remains');
 
-  // Client HistoryMessageList also filters out legacy orphan dispatch cards (without ticketId) defensively
-  assert.ok(clientSrc.includes("m.kind === 'dispatch' && !(m.ticketId"), 'UI excludes legacy orphan dispatch cards while keeping ticket @ bubbles');
+  // Client foldToolAndApprovalNoise only hides empty dispatch rows; consult/plan/@ bubbles all render
+  assert.ok(clientSrc.includes("m.kind === 'dispatch' && !m.text"), 'UI keeps consult/plan dispatch cards while ignoring empty placeholders');
 });
 
 test('non-tool final assistant/message immediately clears live draft bubble (so it never lingers while committing)', async () => {
