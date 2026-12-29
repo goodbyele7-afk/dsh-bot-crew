@@ -607,6 +607,7 @@ window.__ModuleLoader__.load({
       const [diffFilePath, setDiffFilePath] = useState('');
       const [openDecorPanel, setOpenDecorPanel] = useState(false);
       const [layoutState, setLayoutState] = useState(() => loadRoomDecor(activeRoom.id));
+      const demoTriggerRef = useRef(0);
       const dataRef = useRef({ members: [], roomTitle: '', drafts: [], messages: [], tickets: [], layoutState });
       const triggerRef = useRef({ planes: [], handoffQueue: [] });
       const zoomCtrlRef = useRef(null);
@@ -646,6 +647,7 @@ window.__ModuleLoader__.load({
           .then(() => Promise.all([
             loadVendorScriptOnce(`${API}/vendor/office-models3d.js`, 'OfficeModels3D', () => !!(window.OfficeModels3D && window.OfficeModels3D.buildWorkstation)),
             loadVendorScriptOnce(`${API}/vendor/office-furniture3d.js`, 'OfficeFurniture3D', () => !!(window.OfficeFurniture3D && window.OfficeFurniture3D.buildFurniture)),
+            loadVendorScriptOnce(`${API}/vendor/office-actions3d.js`, 'OfficeActions3D', () => !!(window.OfficeActions3D && window.OfficeActions3D.createActionDirector)),
             loadVendorScriptOnce(`${API}/vendor/gltf-loader.js`, 'GLTFLoader', () => !!(window.THREE && window.THREE.GLTFLoader)),
             loadVendorScriptOnce(`${API}/vendor/three-vrm.js`, 'THREE_VRM', () => !!window.THREE_VRM),
           ]))
@@ -657,6 +659,7 @@ window.__ModuleLoader__.load({
             const OM = window.OfficeModels3D;
             const AE = window.OfficeAnimeEngine;
             const OF = window.OfficeFurniture3D;
+            const OA = window.OfficeActions3D;
             // Preload one reference VRM to compute optimal arm pose & extract original hair texture image
             const refGltf = await loadVrmFromBuffer(THREE, baseBuffer);
             const typingAngles = AE.computeTypingArmAngles(THREE, refGltf.userData.vrm);
@@ -787,6 +790,89 @@ window.__ModuleLoader__.load({
             let decorSig = '';
             let buildEpoch = 0;
 
+            // Action system: props pool + director + real-event dedup + floating bubble sprites
+            const propCache = new Map(); // kind -> prototype mesh factory
+            const actionPropPool = []; // active visible prop groups managed by actionDirector
+            const actionPropProto = {};
+            ['plane', 'paper', 'note', 'folder', 'mug'].forEach((k) => { actionPropProto[k] = OA.buildActionProp(THREE, k); });
+            function cloneActionProp(kind) {
+              const src = actionPropProto[kind] || actionPropProto.plane;
+              return src.clone(true);
+            }
+            function makeBubbleSprite(text) {
+              const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128;
+              const ctx = cv.getContext('2d');
+              ctx.fillStyle = 'rgba(255,255,255,0.95)';
+              ctx.beginPath(); ctx.roundRect(8, 8, 496, 104, 24); ctx.fill();
+              ctx.strokeStyle = '#6366f1'; ctx.lineWidth = 4; ctx.stroke();
+              ctx.fillStyle = '#1e293b'; ctx.font = 'bold 38px "Microsoft YaHei", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+              ctx.fillText(String(text || '').slice(0, 18), 256, 62);
+              const tx = new THREE.CanvasTexture(cv); if (THREE.SRGBColorSpace) tx.colorSpace = THREE.SRGBColorSpace;
+              const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx, transparent: true, depthTest: false }));
+              sp.scale.set(1.25, 0.31, 1); sp.renderOrder = 20;
+              return sp;
+            }
+            let actionDirector = OA.createActionDirector({ ambientEnabled: true });
+            let lastActionTime = performance.now() / 1000;
+            const actionSeenMsgIds = new Set();
+            let actionMsgsInitialized = false;
+            let demoBtnState = { lastSeenTick: demoTriggerRef.current };
+
+            function syncActionObstacles() {
+              const deskRects = [];
+              for (const w of workstations) {
+                // Desk footprint + chair footprint in world coords
+                const rot = w.rotY || 0;
+                const p = w.pos || { x: 0, z: 0 };
+                const c = Math.cos(rot), s = Math.sin(rot);
+                const rectLocal = (lx0, lx1, lz0, lz1) => {
+                  const xs = [lx0, lx1], zs = [lz0, lz1];
+                  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+                  for (const x of xs) for (const z of zs) {
+                    const wx = p.x + x * c + z * s, wz = p.z - x * s + z * c;
+                    minX = Math.min(minX, wx); maxX = Math.max(maxX, wx);
+                    minZ = Math.min(minZ, wz); maxZ = Math.max(maxZ, wz);
+                  }
+                  return { minX, maxX, minZ, maxZ };
+                };
+                deskRects.push(rectLocal(-0.76, 0.76, -0.06, 0.70)); // desk body
+                deskRects.push(rectLocal(-0.29, 0.29, -0.56, 0.02)); // chair footprint
+              }
+              const furnRects = [];
+              for (const d of decorObjs) {
+                if (!d.group || !d.group.visible) continue;
+                const kind = d.group.children?.length ? (d.group.name || '') : '';
+                // Compute world AABB of group (skip rug discs which are walkable!)
+                if (kind.indexOf('prop-') >= 0) continue;
+                // Determine if this is a rug by checking cylinder height small or type
+                let isRug = false;
+                d.group.traverse((o) => { if (o.isMesh && o.geometry?.type === 'CylinderGeometry' && o.scale.y < 0.05) isRug = true; });
+                // Simpler: use bounding box height <= 0.06 as floor mat (rug)
+                const bb = new THREE.Box3().setFromObject(d.group);
+                if (!isFinite(bb.min.x)) continue;
+                if (bb.max.y - bb.min.y <= 0.08) continue; // floor rug -> walkable!
+                furnRects.push({ minX: bb.min.x, maxX: bb.max.x, minZ: bb.min.z, maxZ: bb.max.z });
+              }
+              actionDirector.setObstacles(deskRects, furnRects);
+            }
+
+            function syncActionActors() {
+              const list = workstations.map((w) => {
+                const seatW = w.group.localToWorld(w.localSeat.clone());
+                // Actor anchor in director coords = desk group origin (x,z) and desk rotY (exact home for return!)
+                return {
+                  id: w.botId, name: w.botName, x: w.pos.x, z: w.pos.z, rotY: w.rotY || 0,
+                  seatWorld: { x: seatW.x, y: seatW.y, z: seatW.z },
+                };
+              });
+              actionDirector.setActors(list);
+              syncActionObstacles();
+            }
+
+            function attachHandProps() {
+              // Attach held items to actors' right/left hand bone via scene-level positioning every frame
+            }
+
             const rebuildDecor = (items) => {
               for (const d of decorObjs) { scene.remove(d.group); disposeObject3D(d.group); }
               decorObjs = [];
@@ -853,10 +939,14 @@ window.__ModuleLoader__.load({
                   pos: p, rotY: p.rotY || 0, localSeat,
                   vrm: inst.vrm, vrmObj: inst.vrm.scene, resetHairSprings: inst.resetHairSprings, badge: inst.badge, badgeSprite: inst.badge.sprite,
                   accHolder, accOffset: { x: 0, y: 0.095, z: 0.015 },
+                  handPropMesh: null, handPropKind: null, bubbleSprite: null, bubbleText: '', walkPhase: Math.random() * 6,
                   headBone: inst.vrm.scene.getObjectByName('J_Bip_C_Head'), lastStatus: '', lastActive: null,
                 });
                 return true;
-              }));
+              })).then(() => {
+                if (epoch !== buildEpoch || cancelled) return;
+                syncActionActors();
+              });
             };
 
             rebuildScene(dataRef.current.members, dataRef.current.roomTitle, dataRef.current.layoutState);
@@ -969,8 +1059,6 @@ window.__ModuleLoader__.load({
             };
             if (typeof ResizeObserver !== 'undefined') { ro = new ResizeObserver(onResize); ro.observe(mount); }
 
-            const planeObjs = []; // { mesh, trail, start, dur, p0, p1 }
-            const prevDraftIds = new Set(dataRef.current.drafts.map((d) => d.botId));
             let raf = null;
 
             const animate = (now) => {
@@ -983,49 +1071,55 @@ window.__ModuleLoader__.load({
               else if ((cur.layoutState?.layoutMode || 'rows') !== lastLayoutMode) {
                 lastLayoutMode = cur.layoutState?.layoutMode || 'rows';
                 applyLayoutPositions(lastLayoutMode, cur.members.length);
+                syncActionActors();
               }
               // Live update furniture items without rebuilding bot sessions (fast furniture editor feedback)
               const curDecorSig = JSON.stringify(cur.layoutState?.items || []);
               if (curDecorSig !== decorSig && workstations.length >= 0) {
                 decorSig = curDecorSig;
                 rebuildDecor(cur.layoutState?.items || []);
+                syncActionObstacles();
               }
 
               const drafts = cur.drafts || [];
-              const draftIds = new Set(drafts.map((d) => d.botId));
-
-              // Launch queued paper-plane flights from handoff events
-              const trg = triggerRef.current;
-              while (trg.handoffQueue.length) {
-                const h = trg.handoffQueue.shift();
-                const fromW = workstations.find((w) => w.botId === h.fromBotId);
-                const toW = workstations.find((w) => w.botId === h.toBotId);
-                if (fromW && toW && planeObjs.length < 4) {
-                  const mesh = buildPaperPlaneMesh(THREE);
-                  scene.add(mesh);
-                  planeObjs.push({
-                    mesh, start: now, dur: 1350,
-                    p0: new THREE.Vector3(fromW.pos.x, 2.0, fromW.pos.z + 0.2),
-                    p1: new THREE.Vector3(toW.pos.x, 2.0, toW.pos.z + 0.2),
-                  });
-                }
+              // Real-message driven action triggers: seed existing history as seen on first run, only react to NEW messages
+              const msgsNow = cur.messages || [];
+              if (!actionMsgsInitialized && actionDirector) {
+                for (const m of msgsNow) if (m && m.id) actionSeenMsgIds.add(m.id);
+                actionMsgsInitialized = true;
               }
-              // Also launch when a bot starts working right after another bot called them
-              for (const d of drafts) {
-                if (!prevDraftIds.has(d.botId)) {
-                  const wTarget = workstations.find((w) => w.botId === d.botId);
-                  const caller = [...(cur.messages || [])].reverse().find((m) => m.kind === 'bot' && m.botId !== d.botId && wTarget && String(m.text || '').includes('@' + wTarget.botName));
-                  if (caller) {
-                    const wFrom = workstations.find((w) => w.botId === caller.botId);
-                    if (wFrom && wTarget && planeObjs.length < 4) {
-                      const mesh = buildPaperPlaneMesh(THREE);
-                      scene.add(mesh);
-                      planeObjs.push({ mesh, start: now, dur: 1300, p0: new THREE.Vector3(wFrom.pos.x, 2.0, wFrom.pos.z + 0.2), p1: new THREE.Vector3(wTarget.pos.x, 2.0, wTarget.pos.z + 0.2) });
+              if (actionDirector && actionMsgsInitialized) {
+                for (const m of msgsNow) {
+                  if (!m || !m.id || actionSeenMsgIds.has(m.id)) continue;
+                  actionSeenMsgIds.add(m.id);
+                  if (actionSeenMsgIds.size > 600) { const it = actionSeenMsgIds.values(); for (let z = 0; z < 120; z++) actionSeenMsgIds.delete(it.next().value); }
+                  const fromId = m.botId || m.fromBotId || '';
+                  if (!fromId || !actionDirector.getActors().has(fromId)) continue;
+                  // Dispatch ticket (kind === 'dispatch') OR bot @mention reply to another member -> triggers handoff
+                  let toIds = Array.isArray(m.toBotIds) && m.toBotIds.length ? m.toBotIds.slice() : [];
+                  if (m.kind === 'bot') {
+                    for (const mm of cur.members) {
+                      if (mm.id !== fromId && String(m.text || '').includes('@' + mm.name)) toIds.push(mm.id);
+                    }
+                  }
+                  for (const tid of toIds.slice(0, 2)) {
+                    if (tid && tid !== fromId && actionDirector.getActors().has(tid)) {
+                      actionDirector.requestHandoff(fromId, tid, now / 1000);
                     }
                   }
                 }
+                // Manual demo button trigger via ref tick
+                if (demoTriggerRef.current !== demoBtnState.lastSeenTick) {
+                  demoBtnState.lastSeenTick = demoTriggerRef.current;
+                  actionDirector.requestRandomDemo(now / 1000);
+                }
               }
-              prevDraftIds.clear(); for (const id of draftIds) prevDraftIds.add(id);
+
+              const nowActSec = now / 1000;
+              const dtSec = Math.max(0.001, Math.min(0.1, nowActSec - lastActionTime));
+              lastActionTime = nowActSec;
+              if (actionDirector) actionDirector.update(nowActSec, dtSec);
+              const actionActors = actionDirector ? actionDirector.getActors() : new Map();
 
               for (const w of workstations) {
                 const d = drafts.find((x) => x.botId === w.botId);
@@ -1040,14 +1134,41 @@ window.__ModuleLoader__.load({
                     statusText = isShell ? '执行命令' : (act.toolName === 'read' ? '查看 ' + String(fn).slice(0, 14) : (act.toolName === 'edit' || act.toolName === 'write' ? '修改 ' + String(fn).slice(0, 14) : act.toolName));
                   } else statusText = d.text ? '正在写回复…' : '思考中…';
                 }
-                // Animate real-proportion VRM humanoid with typing arms, head motion, blinking & expressions
+                const actSt = actionActors.get(w.botId);
+                const seatBlend = actSt ? actSt.seatBlend : 1;
+                // Animate real-proportion VRM humanoid: seated typing pose blended with action system pose
                 const tSec = now / 1000;
                 const phase = (w.botId || '').split('').reduce((a, ch) => a + ch.charCodeAt(0), 0) % 100 / 100;
-                // Natural blink every ~3.4s lasting 120ms
                 const cyc = (tSec + phase * 3.4) % 3.4;
                 const blink = cyc < 0.12 ? Math.sin((cyc / 0.12) * Math.PI) : 0;
-                AE.applyTypingPose(THREE, w.vrm, typingAngles, tSec + phase * 2, isWorking, isThink, blink, isWorking && d && d.text ? (0.15 + 0.15 * Math.sin(tSec * 14)) : 0);
-                // Call vrm.update then re-lock hair spring bones so strands hang naturally instead of spring-flinging outward
+                if (seatBlend > 0.02) {
+                  AE.applyTypingPose(THREE, w.vrm, typingAngles, tSec + phase * 2, isWorking, isThink, blink, isWorking && d && d.text ? (0.15 + 0.15 * Math.sin(tSec * 14)) : 0);
+                  w.vrm.update(0.016);
+                }
+                const nb = (n) => w.vrm.humanoid.getNormalizedBoneNode(n);
+                if (actSt && seatBlend < 0.999) {
+                  const isWalk = actSt.gesture === 'walk' && seatBlend < 0.05;
+                  if (isWalk) w.walkPhase = (w.walkPhase || 0) + dtSec * 9.2;
+                  // Save seated pose snapshot so we can blend legs/spine/arms between seated and standing
+                  const standRes = AE.applyActionPose(THREE, w.vrm, {
+                    seatBlend,
+                    gesture: actSt.gesture === 'walk' ? 'walk' : (seatBlend > 0.5 && actSt.gesture !== 'walk' && actSt.gesture !== 'deliverHold' && actSt.gesture !== 'deliverOut' ? actSt.gesture : actSt.gesture),
+                    walkPhase: w.walkPhase || 0,
+                    walkAmp: isWalk ? 1 : 0,
+                    holdingProp: actSt.heldItem || null,
+                    expr: actSt.expr || undefined,
+                  }, tSec, blink);
+                  if (seatBlend > 0.02) {
+                    // applyTypingPose already ran; blend arm & leg rotations from action pose onto it if partial blend
+                    // (applyActionPose already ran with seatBlend so its internal lerp already mixed legs; re-apply sitting head only when seatBlend > 0.85)
+                  }
+                } else if (actSt && actSt.gesture !== 'none') {
+                  // Ambient sitting gesture (chin rest, stretch, drink, wave, etc.)
+                  AE.applyActionPose(THREE, w.vrm, {
+                    seatBlend: 1, gesture: actSt.gesture, holdingProp: actSt.heldItem || null, expr: actSt.expr || undefined,
+                  }, tSec, blink);
+                  w.vrm.update(0.016);
+                }
                 if (w.resetHairSprings) {
                   const origSb = w.vrm.springBoneManager;
                   w.vrm.update(0.016);
@@ -1063,30 +1184,68 @@ window.__ModuleLoader__.load({
                 // Choose seatY = SEAT_TOP_Y (0.52) + 0.005 so hip joint goes to seatTop + 0.14; hips sit on cushion and legs angle naturally down to floor.
                 // Also scale legs pose slightly so shoes reach floor cleanly (seat 0.52 -> sole at seatTop+0.14-0.60 = ~0.06, sole height 0.06 -> touches floor!)
                 const seatW = w.group.localToWorld(w.localSeat.clone());
-                const forward = new THREE.Vector3(Math.sin(w.rotY), 0, Math.cos(w.rotY)); // +Z forward in local space
-                w.vrm.scene.rotation.y = w.rotY;
-                const nb = (n) => w.vrm.humanoid.getNormalizedBoneNode(n);
+                // Effective facing rotation: blend between home rotY and action direction via sin/cos (shortest arc)
+                let effRotY = w.rotY;
+                if (actSt && actSt.faceTarget && actSt.faceTarget.rotY !== undefined && seatBlend > 0.5) {
+                  const turn = actSt.faceTarget.rotY - w.rotY;
+                  const wrapped = Math.atan2(Math.sin(turn), Math.cos(turn)) * 0.75;
+                  effRotY = w.rotY + wrapped;
+                } else if (actSt && seatBlend < 0.999) {
+                  effRotY = actSt.rotY;
+                }
+                w.vrm.scene.rotation.y = effRotY;
                 const hipsN = nb('hips');
                 if (hipsN) {
                   w.vrm.scene.updateMatrixWorld(true);
-                  // Settle hip joint target at seatTopY + 0.115 (puts lowest hip/buttocks mesh vertex just 0.02m into soft cushion = seated contact, never floating or buried)
-                  // Hip joint at seatTopY + 0.095: puts lowest buttocks vertex (hipY - 0.135) 0.04m INTO the 7cm-thick soft cushion
-                  // -> realistic seated compression with ZERO floating gap and NO clipping through bottom of cushion!
-                  const targetHipY = seatW.y + 0.145;
-                  const targetHipZOffset = -0.09;
+                  // Seated hip target = (seatW - forward*0.09, seatW.y + 0.145). Standing hip target = (actSt.x, standHipY, actSt.z).
+                  const fDir = new THREE.Vector3(Math.sin(effRotY), 0, Math.cos(effRotY));
+                  const sitHipPos = new THREE.Vector3(seatW.x, seatW.y + 0.145, seatW.z).addScaledVector(new THREE.Vector3(Math.sin(w.rotY), 0, Math.cos(w.rotY)), -0.09);
+                  let standHipY = 0.903;
+                  if (actSt && actSt.gesture === 'walk') standHipY = 0.903 - Math.abs(Math.sin((w.walkPhase || 0))) * 0.02;
+                  const actHipPos = actSt ? new THREE.Vector3(actSt.x, standHipY, actSt.z) : sitHipPos.clone();
+                  const desiredHip = sitHipPos.lerp(actHipPos, 1 - seatBlend);
                   for (let iter = 0; iter < 3; iter++) {
                     w.vrm.scene.updateMatrixWorld(true);
                     const hpW = new THREE.Vector3(); hipsN.getWorldPosition(hpW);
-                    const desired = seatW.clone().addScaledVector(forward, targetHipZOffset);
-                    desired.y = targetHipY;
-                    w.vrm.scene.position.add(new THREE.Vector3(desired.x - hpW.x, desired.y - hpW.y, desired.z - hpW.z));
+                    w.vrm.scene.position.add(new THREE.Vector3(desiredHip.x - hpW.x, desiredHip.y - hpW.y, desiredHip.z - hpW.z));
                   }
                   w.vrm.scene.updateMatrixWorld(true);
                 }
                 if (w.headBone && w.accHolder) {
                   const hp = new THREE.Vector3(); w.headBone.getWorldPosition(hp);
-                  const qOff = new THREE.Vector3(w.accOffset.x, w.accOffset.y, w.accOffset.z).applyAxisAngle(new THREE.Vector3(0, 1, 0), w.rotY || 0);
+                  const qOff = new THREE.Vector3(w.accOffset.x, w.accOffset.y, w.accOffset.z).applyAxisAngle(new THREE.Vector3(0, 1, 0), effRotY);
                   w.accHolder.position.set(hp.x + qOff.x, hp.y + qOff.y, hp.z + qOff.z);
+                }
+                // Held prop attached to hand bone (folder in left hand, mug/paper in right hand)
+                const wantProp = actSt ? actSt.heldItem : null;
+                if (wantProp !== w.handPropKind) {
+                  if (w.handPropMesh) { scene.remove(w.handPropMesh); disposeObject3D(w.handPropMesh); w.handPropMesh = null; }
+                  w.handPropKind = wantProp;
+                  if (wantProp) { w.handPropMesh = cloneActionProp(wantProp); scene.add(w.handPropMesh); }
+                }
+                if (w.handPropMesh) {
+                  const bone = nb(wantProp === 'folder' ? 'leftHand' : 'rightHand');
+                  if (bone) {
+                    const hp = new THREE.Vector3(); bone.getWorldPosition(hp);
+                    w.handPropMesh.position.copy(hp);
+                    if (wantProp === 'folder') w.handPropMesh.position.y -= 0.04;
+                    w.handPropMesh.rotation.set(0, effRotY, wantProp === 'mug' ? 0 : 0.1);
+                    if (wantProp !== 'mug' && wantProp !== 'folder') {
+                      // During windup hold prop slightly higher
+                      if (actSt.gesture === 'prepThrow' || actSt.gesture === 'throwPlane') w.handPropMesh.position.y += 0.04;
+                    }
+                  }
+                }
+                // Speech bubble sprite for chatty actions
+                const wantBubble = actSt ? actSt.bubbleText : '';
+                if (wantBubble !== w.bubbleText) {
+                  if (w.bubbleSprite) { scene.remove(w.bubbleSprite); if (w.bubbleSprite.material.map) w.bubbleSprite.material.map.dispose(); w.bubbleSprite.material.dispose(); w.bubbleSprite = null; }
+                  w.bubbleText = wantBubble;
+                  if (wantBubble) { w.bubbleSprite = makeBubbleSprite(wantBubble); scene.add(w.bubbleSprite); }
+                }
+                if (w.bubbleSprite) {
+                  const hpB = new THREE.Vector3(); (w.headBone || w.vrm.scene).getWorldPosition(hpB);
+                  w.bubbleSprite.position.set(hpB.x, hpB.y + 0.95, hpB.z);
                 }
                 if (w.badgeSprite) {
                   const badgeOff = new THREE.Vector3(0, 1.95 - 1.12, -0.15).applyAxisAngle(new THREE.Vector3(0, 1, 0), w.rotY || 0);
@@ -1101,17 +1260,24 @@ window.__ModuleLoader__.load({
                 }
               }
 
-              for (let i = planeObjs.length - 1; i >= 0; i--) {
-                const pl = planeObjs[i];
-                const p = (now - pl.start) / pl.dur;
-                if (p >= 1) { scene.remove(pl.mesh); planeObjs.splice(i, 1); continue; }
-                const x = pl.p0.x + (pl.p1.x - pl.p0.x) * p;
-                const z = pl.p0.z + (pl.p1.z - pl.p0.z) * p;
-                const y = pl.p0.y + (pl.p1.y - pl.p0.y) * p + Math.sin(p * Math.PI) * 1.8;
-                pl.mesh.position.set(x, y, z);
-                pl.mesh.rotation.y = Math.atan2(pl.p1.x - pl.p0.x, pl.p1.z - pl.p0.z);
-                pl.mesh.rotation.x = -Math.cos(p * Math.PI) * 0.35;
-                pl.mesh.rotation.z = Math.sin(p * Math.PI * 2) * 0.2;
+              // Render projectiles from ActionDirector (planes, notes, crumpled paper balls)
+              const projs = actionDirector ? actionDirector.getProjectiles() : [];
+              while (actionPropPool.length < projs.length) {
+                actionPropPool.push(null);
+              }
+              for (let i = 0; i < actionPropPool.length; i++) {
+                const pr = projs[i];
+                let entry = actionPropPool[i];
+                if (!pr) { if (entry) { scene.remove(entry.mesh); disposeObject3D(entry.mesh); actionPropPool[i] = null; } continue; }
+                if (!entry || entry.kind !== pr.kind) {
+                  if (entry) { scene.remove(entry.mesh); disposeObject3D(entry.mesh); }
+                  entry = { kind: pr.kind, mesh: cloneActionProp(pr.kind) };
+                  scene.add(entry.mesh);
+                  actionPropPool[i] = entry;
+                }
+                entry.mesh.visible = pr.visible !== false;
+                entry.mesh.position.set(pr.x, pr.y, pr.z);
+                entry.mesh.rotation.set(pr.rx || 0, pr.ry || 0, pr.rz || 0);
               }
 
               // Smooth zoom & pan interpolation (perspective camera moves closer instead of ortho.zoom)
@@ -1145,8 +1311,9 @@ window.__ModuleLoader__.load({
                 // Remove any late-arriving VRM loads that finished after cleanup started
                 for (const w of workstations) { scene.remove(w.group); if (w.vrmObj) scene.remove(w.vrmObj); if (w.badgeSprite) scene.remove(w.badgeSprite); if (w.accHolder) scene.remove(w.accHolder); }
                 workstations = [];
-                for (const pl of planeObjs) scene.remove(pl.mesh);
-                planeObjs.length = 0;
+                if (actionDirector) { actionDirector.dispose(); }
+                for (const entry of actionPropPool) if (entry) { scene.remove(entry.mesh); disposeObject3D(entry.mesh); }
+                for (const w of workstations) { if (w.handPropMesh) disposeObject3D(w.handPropMesh); if (w.bubbleSprite && w.bubbleSprite.material.map) w.bubbleSprite.material.map.dispose(); }
                 disposeObject3D(scene);
                 zoomCtrlRef.current = null;
                 if (window.__officeDebug && window.__officeDebug.scene === scene) window.__officeDebug = null;
@@ -1173,6 +1340,7 @@ window.__ModuleLoader__.load({
             h('span', { style: { fontSize: 11.5, color: 'var(--dsw-alias-label-secondary)' } }, '点工位看状态与 Diff · 右上角「布置房间」自由摆放家具与切换布局'),
           ),
           h('div', { style: { display: 'flex', gap: 8 } },
+            h('button', { type: 'button', className: 'bc-btn', title: '随机演示一次送飞机/纸条/走过去送文件互动', onClick: () => { demoTriggerRef.current += 1; } }, '演示互动'),
             h('button', { type: 'button', className: 'bc-btn', 'data-primary': openDecorPanel ? 'true' : undefined, onClick: () => setOpenDecorPanel((v) => !v) }, '布置房间'),
             h('button', { type: 'button', className: 'bc-btn', onClick: onBackToChat }, '返回群聊'),
           ),
