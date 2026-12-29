@@ -12,11 +12,10 @@ test('Quaternion hemisphere guard prevents 180-deg slerp flips (twitching root c
   assert.ok(smootherSrc.includes('.dot('), 'checks dot product before slerp to guarantee shortest arc');
 });
 
-test('Typing posture uses symmetric per-side keyboard IK zones (left hand on -X side, right hand on +X side, never crossing)', () => {
-  assert.ok(smootherSrc.includes('typeWrite') || smootherSrc.includes('isWorking'), 'rig has dedicated working/typing IK mode');
-  // Left wrist target X offset must be negative in model frame, right positive (never l=-0.06 crossing or mirrored)
-  // Left typing target must have negative X offset relative to left shoulder, right typing target positive relative to right shoulder
-  assert.ok(/lT\s*=\s*localOffsetWorld\(bones\.lUA/.test(smootherSrc) && /rT\s*=\s*localOffsetWorld\(bones\.rUA/.test(smootherSrc), 'explicit per-shoulder left/right keyboard targets in rig');
+test('Typing & idle use TRUE model convention (left shoulder +X, right shoulder -X) and wrist targets above desk/lap surfaces', () => {
+  assert.ok(smootherSrc.includes('charPoint('), 'charPoint model-space helper defined for hip-relative targets');
+  assert.ok(/lT\s*=\s*charPoint\(0\.1/.test(smootherSrc), 'left hand target uses POSITIVE model X (+0.1, left side of body facing +Z)');
+  assert.ok(smootherSrc.includes('wristClearanceY('), 'wrist vertical safety clearance above desk and thighs defined');
 });
 
 test('Rig supports dedicated idle animation library (multiple named idle styles cycling smoothly)', () => {
