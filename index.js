@@ -38,6 +38,7 @@ export function apply(ctx, config = {}) {
     ['stop-bot', 'POST', 'stopBotHandler'],
     ['retry-message', 'POST', 'retryMessageHandler'],
     ['approval', 'POST', 'answerApproval'],
+    ['pending-approvals', 'GET', 'pendingApprovalsList'],
     ['task-add', 'POST', 'taskAdd'],
     ['task-update', 'POST', 'taskUpdate'],
     ['export-md', 'POST', 'exportMarkdown'],
