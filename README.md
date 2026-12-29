@@ -24,9 +24,12 @@ Each Bot is a real DSH Agent session (not a fake single-shot prompt):
 
 | Feature | What it does |
 |---|---|
-| **Per-Bot model selection** | Assign models from DSH's model catalog per Bot (including DeepSeek official account routes by default). Switching models calls `model.select` on the live session, preserving context. Set `allowOfficialDeepSeek: false` in plugin config to block official DeepSeek wallet routes; auto-recommended models and background history summaries never auto-select official wallet routes. |
+| **Per-Bot model selection** | Assign models from DSH's model catalog per Bot (including DeepSeek official account routes by default). Switching models calls `model.select` on the live session, preserving context. Set `allowOfficialDeepSeek: false` in plugin config to restrict Bot model routes. |
 | **7 seeded brand personas** | First run seeds 7 personas: **Gemini, Grok, ChatGPT, Claude, DeepSeek, Kimi, Qwen** — with editable prompts and a one-click restore button. Create or delete custom Bots anytime. |
 | **Tool-driven task handoff & file locks** | Built-in `crew_handoff`, `crew_report_done`, `crew_ask`, and `crew_team_status` tools back multi-agent work. For simple questions the group lead answers directly; once it delegates via `crew_handoff`, a formal ticket is created, its current turn stops, and file locks prevent teammates from overwriting each other's assigned files. Members report completion (or auto-close at turn end) and the lead is woken automatically to verify and summarize. Explicit user `@mentions` still talk directly to the chosen Bots. |
+| **Smart room addressing & natural @ dispatch bubbles** | Addressing **"大家" / "你们" / "各位"** wakes all bots concurrently to answer together (questions go direct; work-delegation requests still go through ticket handoff). Bare-name calls like `Gemini呢 回复我` work too. Ticket handoffs appear as clean `@名字 任务` chat bubbles with a small ticket tag, backed by real tickets and locks. Stale tickets and file locks are automatically cleaned up on restart or after 15 minutes, and typing `都停下` immediately halts all bots. |
+| **Bot-only utility tools & two-tier memory** | Each Bot session gets its own scoped tools (never polluting main DSH sessions): `bot_search_web`, `bot_fetch_url`, `bot_search_files`, `bot_find_files`, and `crew_memory`. Saying `记住：…` saves a preference across all groups; project notes stay isolated per room. Inspect and delete each Bot's memories in its Edit panel. |
+| **Live write progress & tidy activity stream** | File writes show live file name, line/character counts, and elapsed seconds. Consecutive tool calls and resolved approvals collapse into a compact one-line summary with expandable details, keeping group conversations readable. |
 | **Team contract & anti-overwrite** | Every Bot receives a dynamic team prompt: group name, teammate roster, collaboration rules (coordinate rather than fight, stay in your role, **read a shared file before editing it**, use tools deliberately). |
 | **Shared project workspace** | Each group has a shared `projectDir`. Leave it empty to auto-create a folder per group, or point multiple groups at the same project directory. Absolute custom paths on any drive are supported. |
 | **In-chat approval cards** | File writes and shell commands follow DSH approval policy (`ask`); approval cards appear directly in the group stream with *Allow once* / *Reject*. |
@@ -117,9 +120,12 @@ Or via environment variables `BOT_CREW_DATA_DIR` and `BOT_CREW_WORK_ROOT`.
 
 ### 功能一览
 
-- **每个 Bot 单独选模型**：在「编辑」面板里自由挑选 DSH 已配置的供应商和模型（默认也开放 `deepseek-account` 官方渠道，可自行选择使用）；换模型只改当前会话模型绑定，**聊天记忆保留**。在插件配置里写 `allowOfficialDeepSeek: false` 可禁用官方渠道；自动推荐模型与后台自动总结群历史仍不会自动选官方钱包渠道。
+- **每个 Bot 单独选模型**：在「编辑」面板里自由挑选 DSH 已配置的供应商和模型（默认也开放 `deepseek-account` 官方渠道，可自行选择使用）；换模型只改当前会话模型绑定，**聊天记忆保留**。在插件配置里写 `allowOfficialDeepSeek: false` 可限制 Bot 的模型路由。
 - **预置 7 位品牌人设**：首次打开自动预置 Gemini、Grok、ChatGPT、Claude、DeepSeek、Kimi、Qwen，人设可改、可一键恢复，也支持自建或删除 Bot。
 - **底层工具派单与文件锁协作**：每个 Bot 都挂载了专属协作工具（`crew_handoff` 派单、`crew_report_done` 交差、`crew_ask` 咨询、`crew_team_status` 查工单）。简单闲聊由组长直接回答；一旦组长调 `crew_handoff` 派活，系统生成正式工单并锁定负责文件，**组长本轮强制停手**进入等待，成员完成后自动唤醒组长验收汇总。其他成员越界修改锁定文件会被底层工具守卫直接拦截；手动 `@` 某人时仍只由被点名的 Bot 回答。
+- **群聊自然点名与 @ 派单气泡**：对群里说「大家 / 你们 / 各位」时全员并发一起回答（问全体问题直接答，交代干活仍走工单派单），也支持不带 `@` 的点名（如 `Gemini呢 回复我`）。组长派单在群里展现为自然的「@名字 任务」气泡，右上角附小角标，底层依然是工单与文件锁。重启或超过 15 分钟未更新的遗留工单自动清理释放锁，发送「都停下」立即中止全组。
+- **Bot 专属工具与双层记忆**：只挂在 Bot 会话内、不影响主界面的 5 个专属工具（`bot_search_web`、`bot_fetch_url`、`bot_search_files`、`bot_find_files`、`crew_memory`）。对群里说「记住：…」会自动写入跨群共享偏好，项目细节记忆按群隔离；在 Bot 编辑面板可查看和删除它的记忆。
+- **实时写文件进度与折叠活动流**：写文件时实时显示文件名、行数、字数与已用时间；连续的工具调用和已处理的审批自动合并成一行汇总，点开可看明细，不再刷屏。
 - **团队认知与防覆盖公约**：每个 Bot 的系统提示里实时注入「所在群名 + 队友花名册 + 协作公约」，要求它们先接住队友的话、不抢活，改共享文件前先读取最新内容，不盲目覆盖队友刚写的代码。
 - **共享工作目录**：每个群有共同的 `projectDir`。留空则按群自动创建独立子目录；也可以填一个自定义路径让多个群在同一个项目里干活。
 - **群里的审批卡**：Bot 执行命令或改文件时，审批卡直接出现在群聊消息流里，点「允许一次 / 拒绝」即可。

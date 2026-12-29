@@ -766,15 +766,7 @@ window.__ModuleLoader__.load({
       if (m.kind === 'system') {
         return h('div', { style: { textAlign: 'center', fontSize: 11.5, color: 'var(--dsw-alias-label-secondary)' } }, m.text);
       }
-      if (m.kind === 'dispatch') {
-        return h('div', { style: { display: 'flex', gap: 10, alignItems: 'flex-start' } },
-          h(BrandAvatar, { brand: botBrand || 'deepseek', name: m.senderName, iconUrl }),
-          h('div', { style: { border: '1px solid color-mix(in srgb, var(--dsw-alias-brand-primary, #4d6bfe) 40%, transparent)', background: 'color-mix(in srgb, var(--dsw-alias-brand-primary, #4d6bfe) 9%, var(--dsw-alias-bg-layer-1))', borderRadius: 12, padding: '9px 13px', maxWidth: '88%', fontSize: 12.5, lineHeight: 1.6, whiteSpace: 'pre-wrap' } },
-            h('div', { style: { fontSize: 11, fontWeight: 700, color: 'var(--dsw-alias-brand-primary, #4d6bfe)', marginBottom: 3 } }, '🧠 DeepSeek 总调度'),
-            m.text,
-          ),
-        );
-      }
+      if (m.kind === 'dispatch') return h(DispatchBubble, { m, botBrand, iconUrl });
       if (m.kind === 'tool') {
         const stIcon = m.toolStatus === 'error' ? '❌' : m.toolStatus === 'success' ? '✅' : '🔧';
         return h('div', { className: 'bc-tool', 'data-status': m.toolStatus || 'running', title: m.text },
@@ -853,20 +845,83 @@ window.__ModuleLoader__.load({
       );
     });
 
+    // Dispatch bubble: ticket handoffs render as a natural "@队友 ..." bubble with a small ticket tag; legacy plan cards render cleanly
+    const DispatchBubble = memoFn(function DispatchBubble({ m, botBrand, iconUrl }) {
+      if (Array.isArray(m.toBotIds) && m.toBotIds.length && !String(m.text || '').startsWith('🧠')) {
+        const restText = String(m.text || '').replace(/^@\S+\s*/, '');
+        return h('div', { style: { display: 'flex', gap: 10, alignItems: 'flex-start' } },
+          h(BrandAvatar, { brand: botBrand || 'deepseek', name: m.senderName, iconUrl }),
+          h('div', { style: { maxWidth: '88%' } },
+            h('div', { style: { fontSize: 11.5, color: 'var(--dsw-alias-label-secondary)', marginBottom: 4, display: 'flex', alignItems: 'center', gap: 6 } },
+              h('span', null, m.senderName || 'Bot'),
+              h('span', { style: { fontSize: 10.5, padding: '0 6px', borderRadius: 999, background: 'var(--dsw-alias-bg-layer-2)', border: '1px solid var(--dsw-alias-border-l2)' } }, `派单 ${m.ticketId || ''}`),
+            ),
+            h('div', { style: { background: 'var(--dsw-alias-bg-layer-1)', border: '1px solid var(--dsw-alias-border-l2)', borderRadius: 12, padding: '9px 13px', fontSize: 13, lineHeight: 1.65, whiteSpace: 'pre-wrap', color: 'var(--dsw-alias-label-primary)' } },
+              h('span', { style: { color: 'var(--dsw-alias-brand-primary, #4d6bfe)', fontWeight: 600 } }, m.text.match(/^@\S+/)?.[0] || ''),
+              restText ? ' ' + restText : '',
+            ),
+          ),
+        );
+      }
+      return h('div', { style: { display: 'flex', gap: 10, alignItems: 'flex-start' } },
+        h(BrandAvatar, { brand: botBrand || 'deepseek', name: m.senderName, iconUrl }),
+        h('div', { style: { border: '1px solid color-mix(in srgb, var(--dsw-alias-brand-primary, #4d6bfe) 30%, transparent)', background: 'var(--dsw-alias-bg-layer-1)', borderRadius: 12, padding: '9px 13px', maxWidth: '88%', fontSize: 12.5, lineHeight: 1.6, whiteSpace: 'pre-wrap' } },
+          m.text,
+        ),
+      );
+    });
+
     // Isolated live draft bubbles: when only reasoning is streaming, show ONLY the ReasoningBox (no duplicate empty bubble!)
     const DraftBubbles = memoFn(function DraftBubbles({ drafts, botMeta, iconUrl, typingLabel, Portal, onStopBot }) {
+      const [, forceTick] = useState(0);
+      useEffect(() => {
+        const hasActive = (drafts || []).length > 0;
+        if (!hasActive) return;
+        const t = setInterval(() => forceTick((n) => (n + 1) % 100000), 1000);
+        return () => clearInterval(t);
+      }, [(drafts || []).length]);
+
       const stopBtn = (botId) => onStopBot ? h('button', {
         type: 'button', title: '只停止这位 Bot（其他 Bot 继续）', onClick: (e) => { e.stopPropagation(); onStopBot(botId); },
         style: { fontSize: 10.5, padding: '1px 7px', borderRadius: 6, border: '1px solid var(--dsw-alias-border-l2)', background: 'var(--dsw-alias-bg-layer-1)', color: 'var(--dsw-alias-state-error-primary, #dc2626)', cursor: 'pointer' },
       }, '停止') : null;
+
+      const renderActivityCard = (act, brandColor) => {
+        if (!act) return null;
+        const ws = act.writeStats;
+        const isWriteTool = /^(write|edit|create_file|write_file)$/i.test(act.toolName || '') || Boolean(ws);
+        return h('div', {
+          style: {
+            marginTop: 6, padding: '8px 10px', borderRadius: 10,
+            background: 'var(--dsw-alias-bg-layer-2, rgba(127,127,127,0.06))',
+            border: '1px solid var(--dsw-alias-border-l2, rgba(127,127,127,0.15))',
+            fontSize: 12, lineHeight: 1.6, maxWidth: 460,
+          },
+        },
+          h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, color: 'var(--dsw-alias-label-primary)' } },
+            h('span', { className: 'bc-live-dot' }),
+            isWriteTool ? `正在写文件 · ${ws?.currentFile || (act.detail ? String(act.detail).split(/[\\/]/).pop() : '') || '代码文件'}` : `正在执行工具 · ${act.toolName || '处理中'}`,
+          ),
+          ws && h('div', { style: { marginTop: 4, color: 'var(--dsw-alias-label-secondary)', display: 'flex', flexWrap: 'wrap', gap: '2px 14px' } },
+            h('span', null, `已写文件：${ws.filesCount || 1} 个`),
+            h('span', null, `当前已写：${ws.writtenLines || 0} 行（${ws.writtenChars || 0} 字符）`),
+            ws.elapsedSec != null && h('span', null, `已用时：${ws.elapsedSec}s`),
+          ),
+          act.detail && !isWriteTool && h('div', { style: { color: 'var(--dsw-alias-label-secondary)', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, String(act.detail).slice(0, 90)),
+        );
+      };
+
       return h(React.Fragment, null, (drafts || []).map((d) => {
         const b = (botMeta && botMeta[d.botId]) || {};
         const hasText = Boolean(d.text && d.text.trim());
-        if (!hasText && d.reasoning && d.reasoning.trim()) {
+        const act = d.activity;
+        if (!hasText && (d.reasoning && d.reasoning.trim() || act?.toolName)) {
           return h('div', { key: `draft-${d.botId}`, className: 'bc-msg', 'data-draft': 'true' },
             h(BrandAvatar, { brand: b.brand || '', name: b.name || 'B', iconUrl }),
-            h('div', { style: { flex: 1, maxWidth: '85%' } },
-              h(ReasoningBox, { text: d.reasoning, titleName: b.name, live: true, Portal }),
+            h('div', { style: { flex: 1, maxWidth: '88%' } },
+              h('div', { style: { fontSize: 11.5, color: 'var(--dsw-alias-label-secondary)', marginBottom: 3 } }, b.name || ''),
+              act && act.toolName && renderActivityCard(act, b.color),
+              d.reasoning && h(ReasoningBox, { text: d.reasoning, titleName: b.name, live: true, Portal }),
               h('div', { style: { marginTop: 4 } }, stopBtn(d.botId)),
             ),
           );
@@ -880,11 +935,12 @@ window.__ModuleLoader__.load({
                 h('strong', { style: { color: 'var(--dsw-alias-label-primary)' } }, b.name || ''),
                 h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 5 } },
                   h('span', { className: 'bc-live-dot' }),
-                  h('span', null, '正在发言…'),
+                  h('span', null, act?.writeStats ? '正在写文件…' : (act?.toolName ? `执行 ${act.toolName}…` : '正在发言…')),
                 ),
                 h('span', { style: { marginLeft: 'auto' } }, stopBtn(d.botId)),
               ),
               d.text ? h(RichText, { text: d.text }) : '',
+              act && renderActivityCard(act, b.color),
             ),
           ),
         );
@@ -922,30 +978,66 @@ window.__ModuleLoader__.load({
 
     const ToolGroupRow = memoFn(function ToolGroupRow({ group }) {
       const [open, setOpen] = useState(false);
-      const names = [...new Set(group.items.map((i) => i.toolName || 'tool'))].slice(0, 3).join('、');
+      const items = group.items || [];
+      const names = [...new Set(items.map((i) => i.toolName || 'tool'))].slice(0, 4).join('、');
+      const hasErr = items.some((i) => i.toolStatus === 'error');
+      const summaryLabel = items.length
+        ? `${group.senderName || 'Bot'} 执行了 ${items.length} 步工具${names ? `（${names}）` : ''}`
+        : `${group.senderName || 'Bot'} 的审批记录`;
       return h('div', { style: { fontSize: 11.5, color: 'var(--dsw-alias-label-secondary)' } },
         h('button', {
           type: 'button',
-          style: { border: '1px solid var(--dsw-alias-border-l1)', background: 'var(--dsw-alias-bg-layer-2)', color: 'var(--dsw-alias-label-secondary)', borderRadius: 6, padding: '3px 10px', fontSize: 11.5, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 },
+          style: { border: '1px solid var(--dsw-alias-border-l1)', background: 'var(--dsw-alias-bg-layer-2)', color: 'var(--dsw-alias-label-secondary)', borderRadius: 6, padding: '3px 10px', fontSize: 11.5, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6, maxWidth: '92%', textAlign: 'left' },
           onClick: () => setOpen((v) => !v),
         },
-          h('span', null, group.items.some((i) => i.toolStatus === 'error') ? '❌' : '🔧'),
-          h('span', null, `${group.senderName || 'Bot'} 调用了 ${group.count} 次工具（${names}）`),
-          group.items.some((i) => i.toolStatus === 'error') && h('span', { style: { color: 'var(--dsw-alias-state-error-primary, #dc2626)', fontSize: 11 } }, `${group.items.filter((i) => i.toolStatus === 'error').length} 失败`),
-          h('span', { style: { opacity: .65 } }, open ? '▾ 收起' : '▸ 展开'),
+          h('span', null, hasErr ? '✕' : '⚙'),
+          h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, summaryLabel),
+          group.approvalCount ? h('span', { style: { opacity: .8 } }, `· ${group.approvalCount} 次审批`) : null,
+          hasErr && h('span', { style: { color: 'var(--dsw-alias-state-error-primary, #dc2626)', fontSize: 11 } }, `${items.filter((i) => i.toolStatus === 'error').length} 失败`),
+          h('span', { style: { opacity: .65 } }, open ? '▾ 收起' : '▸ 明细'),
         ),
-        open && h('div', { style: { marginTop: 5, display: 'flex', flexDirection: 'column', gap: 3, paddingLeft: 14, borderLeft: '2px solid var(--dsw-alias-border-l1)' } },
-          group.items.map((it) => h('div', { key: it.id, className: 'bc-tool', 'data-status': it.toolStatus || 'running', style: { animation: 'none', maxWidth: '100%' }, title: it.text }, `${it.toolStatus === 'error' ? '❌' : it.toolStatus === 'success' ? '✅' : '🔧'} ${it.text}`)),
+        open && h('div', { style: { marginTop: 5, display: 'flex', flexDirection: 'column', gap: 3, paddingLeft: 14, borderLeft: '2px solid var(--dsw-alias-border-l1)', maxHeight: 260, overflowY: 'auto' } },
+          items.map((it) => h('div', { key: it.id, className: 'bc-tool', 'data-status': it.toolStatus || 'running', style: { animation: 'none', maxWidth: '100%' }, title: it.text }, `${it.toolStatus === 'error' ? '✕' : '·'} ${it.text}`)),
+          (group.approvals || []).map((ap) => h('div', { key: ap.id, style: { fontSize: 11, opacity: .85, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, `审批：${ap.status === 'allowed-once' ? '已允许' : ap.status === 'rejected' ? '已拒绝' : '已取消'} · ${String(ap.text || '').slice(0, 80)}`)),
         ),
       );
     });
 
     // Memoized historical message list: consecutive tool rows folded automatically so chat stays clean
+    // Fold tool + non-pending approval noise together per bot (interleaved across bots/approvals) so chat isn't drowned
+    function foldToolAndApprovalNoise(messages) {
+      const out = [];
+      let currentGroup = null; // consecutive noise burst across bots (broken by user/bot/dispatch messages)
+      for (const m of (messages || [])) {
+        if (!m) continue;
+        // Legacy orphan dispatch cards are hidden, but ticket-backed natural @ bubbles (ticketId + toBotIds) ARE shown
+        if (m.kind === 'dispatch' && !(m.ticketId && Array.isArray(m.toBotIds) && m.toBotIds.length)) continue;
+        const isNoise = m.kind === 'tool' || (m.kind === 'approval' && m.status !== 'pending');
+        if (isNoise) {
+          if (!currentGroup) {
+            currentGroup = { key: 'tg-' + m.id, _toolGroup: true, _noiseGroup: true, id: m.id, count: 0, items: [], approvals: [], botNames: [], botId: m.botId || '', senderName: m.senderName || 'Bot', ts: m.ts };
+            out.push(currentGroup);
+          }
+          if (!currentGroup.botNames.includes(m.senderName || 'Bot')) currentGroup.botNames.push(m.senderName || 'Bot');
+          currentGroup.senderName = currentGroup.botNames.length > 1 ? currentGroup.botNames.slice(0, 2).join('、') : currentGroup.botNames[0];
+          if (m.kind === 'tool') { currentGroup.items.push(m); currentGroup.count = currentGroup.items.length; currentGroup.id = m.id; currentGroup.ts = m.ts; }
+          else { currentGroup.approvals.push(m); currentGroup.approvalCount = currentGroup.approvals.length; }
+          continue;
+        }
+        currentGroup = null;
+        out.push(m);
+      }
+      return out;
+    }
+
     const HistoryMessageList = memoFn(function HistoryMessageList({ messages, botMeta, labels, iconUrl, onApproval, Portal, onPrioritize, onRetry, onForward, forwardTargets, forwardOpenId, activeHitId }) {
-      const folded = useMemo(() => foldConsecutiveTools((messages || []).filter((m) => m.kind !== 'dispatch')), [messages]);
+      const folded = useMemo(() => foldToolAndApprovalNoise(messages), [messages]);
       return h(React.Fragment, null, folded.map((item) => {
         if (item._toolGroup) {
           return h(ToolGroupRow, { key: item.key, group: item });
+        }
+        if (item.kind === 'dispatch') {
+          return h(DispatchBubble, { key: item.id, m: item, botBrand: item.botId && botMeta?.[item.botId]?.brand || 'deepseek', iconUrl });
         }
         const m = item;
         const b = (m.botId && botMeta && botMeta[m.botId]) || {};
@@ -1471,6 +1563,35 @@ window.__ModuleLoader__.load({
       },
     };
 
+    function BotMemorySection({ botId }) {
+      const [items, setItems] = useState(null);
+      const reload = useCallback(() => {
+        fetch(`${API}/bot-memory`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ botId }) })
+          .then((r) => r.json()).then((j) => setItems(j.items || [])).catch(() => setItems([]));
+      }, [botId]);
+      useEffect(() => { reload(); }, [reload]);
+      return h('div', { className: 'bc-field' },
+        h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } },
+          h('label', null, `他的长期记忆（${items ? items.length : '…'} 条）`),
+          h('button', { type: 'button', className: 'bc-btn', style: { fontSize: 11, padding: '2px 8px' }, onClick: reload }, '刷新'),
+        ),
+        h('div', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)', marginBottom: 4 } }, '群里对他说「记住：…」会自动记到「跨群记忆」；不需要的记忆可以直接删除。'),
+        items && items.length === 0 && h('div', { style: { fontSize: 11.5, color: 'var(--dsw-alias-label-secondary)', padding: '6px 0' } }, '暂无记忆'),
+        items && items.length > 0 && h('div', { style: { maxHeight: 150, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 4 } },
+          items.slice().reverse().map((m) => h('div', { key: m.id, style: { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8, padding: '5px 8px', borderRadius: 6, background: 'var(--dsw-alias-bg-layer-2)', fontSize: 11.5 } },
+            h('div', { style: { flex: 1, lineHeight: 1.5 } },
+              h('span', { style: { color: 'var(--dsw-alias-brand-primary, #4d6bfe)', marginRight: 5, fontSize: 10.5 } }, m.scope === 'profile' ? '跨群' : `本群 ${String(m.scope).replace('room:', '').slice(0, 10)}`),
+              m.content,
+            ),
+            h('button', { type: 'button', className: 'bc-btn', style: { fontSize: 11, padding: '0 6px' }, onClick: () => {
+              fetch(`${API}/bot-memory-delete`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ botId, id: m.id }) })
+                .then(() => reload()).catch(() => {});
+            } }, '删除'),
+          )),
+        ),
+      );
+    }
+
     // Stateless per-bot editor panel: all form values live in draftsMap[draftKey], never in shared component state.
     function BotEditorPanel({ draftKey, bot, draft, models, dict, iconUrl, onPatch, onSave, onClose, onDelete }) {
       const [modelSearch, setModelSearch] = useState('');
@@ -1561,6 +1682,7 @@ window.__ModuleLoader__.load({
             h("option", { value: "cordis" }, "创造模式（全工具 + 扩展创造）"),
           ),
         ),
+        bot && h(BotMemorySection, { botId: bot.id }),
         h("div", { style: { display: "flex", justifyContent: "space-between", gap: 8, marginTop: 4 } },
           bot ? h("button", { type: "button", className: "bc-btn", "data-danger": "true", onClick: () => { if (window.confirm(`确定删除 Bot「${bot.name}」？`)) onDelete(bot.id); } }, "删除") : h("span"),
           h("div", { style: { display: "flex", gap: 8 } },
@@ -2028,7 +2150,7 @@ window.__ModuleLoader__.load({
           h('div', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)', marginBottom: 8 } }, '点击「查看 Diff」可对比文件首次记录前后的代码变化'),
           files.length === 0 ? h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, 'Bot 们还没有在项目目录里写入文件') :
             h('div', { style: { display: 'flex', flexDirection: 'column', gap: 6 } }, files.map((f) => h('div', { key: f.path, style: { border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, padding: '8px 10px', fontSize: 12, background: 'var(--dsw-alias-bg-layer-1)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 } },
-              h('span', { style: { fontFamily: 'monospace', fontSize: 11.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0, flex: 1 }, title: f.path }, f.path),
+              h('span', { style: { fontFamily: '"Microsoft YaHei", "SimHei", "PingFang SC", sans-serif', fontWeight: 700, fontSize: 13, letterSpacing: '0.2px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0, flex: 1, color: 'var(--dsw-alias-label-primary)' }, title: f.path }, f.path),
               h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, flex: 'none' } },
                 h('button', { type: 'button', className: 'bc-chip', style: { fontSize: 11 }, onClick: () => setDiffPath(f.path) }, '查看 Diff'),
                 h('span', { style: { color: 'var(--dsw-alias-label-secondary)', fontSize: 11 } }, `${f.count} 次 · ${botName(f.lastBotId)}`),
@@ -2891,6 +3013,7 @@ window.__ModuleLoader__.load({
     }
 
     pureHelpers.foldConsecutiveTools = foldConsecutiveTools;
+    pureHelpers.foldToolAndApprovalNoise = foldToolAndApprovalNoise;
 
     return {
       __helpers: pureHelpers,

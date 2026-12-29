@@ -46,6 +46,8 @@ export function apply(ctx, config = {}) {
     ['jobs', 'GET', 'jobsList'],
     ['jobs-kill', 'POST', 'jobsKill'],
     ['queue-prioritize', 'POST', 'queuePrioritize'],
+    ['bot-memory', 'POST', 'botMemoryList'],
+    ['bot-memory-delete', 'POST', 'botMemoryDelete'],
   ];
   for (const [slug, , handlerName] of routes) {
     ctx.effect(() => ctx.webServer.register({
