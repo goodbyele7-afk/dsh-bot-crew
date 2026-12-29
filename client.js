@@ -680,7 +680,7 @@ window.__ModuleLoader__.load({
             const mount = mountRef.current;
             const W = mount.clientWidth || 1100, H = mount.clientHeight || 640;
 
-            const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true });
+            const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: false });
             renderer.setSize(W, H);
             renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
             renderer.shadowMap.enabled = true;
@@ -715,7 +715,7 @@ window.__ModuleLoader__.load({
             const sun = new THREE.DirectionalLight(0xfff4e6, 1.55);
             sun.position.set(8, 18, 12);
             sun.castShadow = true;
-            sun.shadow.mapSize.set(4096, 4096);
+            sun.shadow.mapSize.set(2048, 2048);
             sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02;
             sun.shadow.camera.left = -15; sun.shadow.camera.right = 15;
             sun.shadow.camera.top = 15; sun.shadow.camera.bottom = -15;
@@ -1023,6 +1023,9 @@ window.__ModuleLoader__.load({
               if (hits.length && hits[0].object.userData.__botId) {
                 const bid = hits[0].object.userData.__botId;
                 setSelectedBotId(bid);
+                if (actionDirector && actionDirector.attentionFromCamera) {
+                  actionDirector.attentionFromCamera(bid, camera.position, performance.now() / 1000);
+                }
               } else {
                 setSelectedBotId('');
               }

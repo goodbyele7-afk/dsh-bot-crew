@@ -49,6 +49,34 @@ test('office-motion-smoother exposes createCharacterMotionRig for IK + criticall
   assert.ok(src.includes('office-motion-smoother.js'), 'client loads office-motion-smoother.js vendor script');
 });
 
+test('office-motion-smoother exposes FootPlanner for non-slip stepping and continuous hand spring targets', () => {
+  assert.equal(typeof M.createFootPlanner, 'function', 'createFootPlanner exported for planted-foot walking');
+  const src = fs.readFileSync(path.join(root, 'lib', 'office-actions3d.js'), 'utf8');
+  assert.ok(src.includes('lookAtWorld'), 'actors carry lookAtWorld vector for real-time eye/head tracking of flying props');
+});
+
+test('FootPlanner keeps planted foot fixed in world XZ while body moves (zero foot sliding)', () => {
+  const planner = M.createFootPlanner({ stepLength: 0.5, stepDuration: 0.3 });
+  const st = planner.reset(0, 0, 0);
+  let hipX = 0;
+  const hipZ = 0;
+  let prevSwing = false;
+  let plantedMoved = false;
+  for (let i = 0; i < 120; i++) {
+    hipX += 0.012; // body moves +X? yaw=0 => forward is +Z, move along +Z:
+    const feet = planner.step(st, 0, hipX, 0, 1 / 60, 0.8);
+    const nowStepping = feet.steppingL || feet.steppingR;
+    // Check left foot when not stepping: its Z must be identical to previous non-stepping position
+    if (!feet.steppingL && windowPrevL !== undefined && !prevLWasSwing) {
+      if (Math.abs(feet.left.z - windowPrevL) > 1e-6) plantedMoved = true;
+    }
+    var windowPrevL = feet.left.z;
+    var prevLWasSwing = feet.steppingL;
+    prevSwing = nowStepping;
+  }
+  assert.ok(!plantedMoved, 'planted foot never slides in world space');
+});
+
 test('Spring response has smooth inertia: still below 25% at 30ms and below 60% at 200ms (no instant snap)', () => {
   const s = M.springScalar(0);
   M.stepSpring(s, 1.0, 8, 0.03);

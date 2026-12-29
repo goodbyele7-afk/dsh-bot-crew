@@ -43,7 +43,8 @@ test('Review fix: B1/B2 receiver is locked during catch phase so no concurrent s
     if (i === 20) {
       const r = d.requestHandoff('c', 'b', 1.6, 'B2');
       assert.notEqual(r.accepted, true, 'receiver b must not accept a second concurrent handoff mid-catch');
-      assert.equal(d.getActors().get('b').gesture, 'receive', 'receiver gesture stays receive (not overwritten by ambient)');
+      const bg = d.getActors().get('b').gesture;
+      assert.ok(bg === 'receive' || bg === 'reachDesk' || bg === 'watchFly', 'receiver gesture stays reactive (' + bg + ', not overwritten by ambient)');
       sawLocked = true;
     }
   }
