@@ -28,7 +28,7 @@ window.__ModuleLoader__.load({
         presetPtc: 'PTC 模式（全工具协同）',
         presetCordis: '创造模式（全工具 + 扩展创造）',
         freeDiscuss: '自由讨论',
-        freeDiscussHint: '开启后 Bot 互相 @ 自动接话，达到轮数上限自动停',
+        freeDiscussHint: '开启后进入自由讨论模式：Bot 围坐讨论、互相 @ 接话，不建工单不改文件，达到最大轮数自动结束',
         maxRounds: '最大接话条数',
         members: '群成员',
         addMember: '拉 Bot 进群',
@@ -1013,7 +1013,7 @@ window.__ModuleLoader__.load({
       for (const m of (messages || [])) {
         if (!m) continue;
         // Legacy orphan dispatch cards are hidden, but ticket-backed natural @ bubbles (ticketId + toBotIds) ARE shown
-        if (m.kind === 'dispatch' && !(m.ticketId && Array.isArray(m.toBotIds) && m.toBotIds.length)) continue;
+        if (m.kind === 'dispatch' && !m.text) continue;
         const isNoise = m.kind === 'tool' || (m.kind === 'approval' && m.status !== 'pending');
         if (isNoise) {
           if (!currentGroup) {
@@ -1813,6 +1813,7 @@ window.__ModuleLoader__.load({
       const [maxRounds, setMaxRounds] = useState(String(initial?.maxRounds || 6));
       const [concurrency, setConcurrency] = useState(String(initial?.concurrency || 3));
       const [freeDiscuss, setFreeDiscuss] = useState(Boolean(initial?.freeDiscuss));
+      const [localAvatarVersion, setLocalAvatarVersion] = useState(initial?.avatarVersion || 0);
 
       useEffect(() => {
         const onKey = (e) => { if (e.key === 'Escape') onClose(); };
@@ -1836,7 +1837,7 @@ window.__ModuleLoader__.load({
             h('div', { className: 'bc-field' },
               h('label', null, '群头像（默认大肥鱼鲸鱼娘）'),
               h('div', { style: { display: 'flex', alignItems: 'center', gap: 12 } },
-                initial?.id ? h(GroupAvatarImg, { roomId: initial.id, avatarVersion: initial.avatarVersion, size: 52, radius: 14 })
+                initial?.id ? h(GroupAvatarImg, { roomId: initial.id, avatarVersion: localAvatarVersion, size: 52, radius: 14 })
                   : h('img', { src: `${API}/group-avatar.png?roomId=__preview__`, width: 52, height: 52, style: { borderRadius: 14, objectFit: 'cover' } }),
                 h('div', { style: { display: 'flex', flexDirection: 'column', gap: 6 } },
                   initial?.id ? h('div', { style: { display: 'flex', gap: 6 } },
@@ -1849,13 +1850,13 @@ window.__ModuleLoader__.load({
                           if (!f) return;
                           const rd = new FileReader();
                           rd.onload = async () => {
-                            try { await post('group-avatar', { roomId: initial.id, dataUrl: rd.result }); await fetchSnapshot?.(); onClose?.(); } catch (err) { window.alert(err.message); }
+                            try { await post('group-avatar', { roomId: initial.id, dataUrl: rd.result }); setLocalAvatarVersion((v) => v + 1); await fetchSnapshot?.(); } catch (err) { window.alert(err.message); }
                           };
                           rd.readAsDataURL(f);
                         },
                       }),
                     ),
-                    h('button', { type: 'button', className: 'bc-btn', style: { fontSize: 12 }, onClick: async () => { await post('group-avatar', { roomId: initial.id, dataUrl: '' }); await fetchSnapshot?.(); onClose?.(); } }, '恢复默认鲸鱼娘'),
+                    h('button', { type: 'button', className: 'bc-btn', style: { fontSize: 12 }, onClick: async () => { try { await post('group-avatar', { roomId: initial.id, dataUrl: '' }); setLocalAvatarVersion((v) => v + 1); await fetchSnapshot?.(); } catch (err) { window.alert(err.message); } } }, '恢复默认鲸鱼娘'),
                   ) : h('span', { style: { fontSize: 11.5, color: 'var(--dsw-alias-label-secondary)' } }, '新建群自动使用默认鲸鱼娘头像，建好后可在群设置里更换'),
                 ),
               ),
@@ -2360,7 +2361,7 @@ window.__ModuleLoader__.load({
       const [panelTitle, setPanelTitle] = useState(() => readSidePref('bot-crew:panelTitle', '') || 'Bot 群聊');
       const savePanelTitle = (name) => { setPanelTitle(name); writeSidePref('bot-crew:panelTitle', name); };
       const [pendingAttachments, setPendingAttachments] = useState([]);
-      useEffect(() => { setPendingAttachments([]); }, [activeRoomId]);
+      useEffect(() => { setPendingAttachments([]); setMentionIds([]); }, [activeRoomId]);
       // Appended hooks — never shift existing indices
       const [msgSearchOpen, setMsgSearchOpen] = useState(false);
       const [msgSearchQuery, setMsgSearchQuery] = useState('');
@@ -2586,11 +2587,16 @@ window.__ModuleLoader__.load({
         setInput('');
         setPendingAttachments([]);
         setMentionQuery(null);
-        const mentions = mentionIds;
         setMentionIds([]);
+        // Derive mention ids from actual text @names in the message so stale mentionIds never override what user typed
+        const members = (activeRoom.botIds || []).map((id) => botMap[id]).filter(Boolean);
+        const textMentionIds = members.filter((b) => {
+          const re = new RegExp(`@${b.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}_])`, 'iu');
+          return re.test(text);
+        }).map((b) => b.id);
         setBusyRooms((s) => ({ ...s, [roomId]: true }));
         try {
-          await post('send', { roomId, text, mentionIds: mentions, files: filesToSend });
+          await post('send', { roomId, text, mentionIds: textMentionIds, files: filesToSend });
           fetchSnapshot().catch(() => {});
         } catch {
           setBusyRooms((s) => { const n = { ...s }; delete n[roomId]; return n; });
