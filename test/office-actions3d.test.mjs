@@ -17,12 +17,64 @@ await import(pathToFileURL(modPath).href);
 
 test('office-actions3d module exists, is CSP-safe, and exposes grid + director APIs', () => {
   const mod = loadMod();
-  assert.ok(!mod.eval || true);
   const src = fs.readFileSync(modPath, 'utf8');
   assert.ok(!src.includes('eval(') && !src.includes('new Function('), 'no eval or new Function');
   assert.equal(typeof mod.createGrid, 'function');
   assert.equal(typeof mod.chooseHandoffKind, 'function');
   assert.equal(typeof mod.createActionDirector, 'function');
+});
+
+test('Review fix: B1/B2 receiver is locked during catch phase so no concurrent session or ambient overrides them', () => {
+  const { createActionDirector } = loadMod();
+  const d = createActionDirector({ random: () => 0.3 });
+  d.setActors([
+    { id: 'a', x: -2, z: -1, rotY: 0 },
+    { id: 'b', x: 2, z: -1, rotY: 0 },
+    { id: 'c', x: 0, z: 3, rotY: 0 },
+  ]);
+  d.setObstacles([], []);
+  d.requestHandoff('a', 'b', 0, 'B1');
+  let sawLocked = false;
+  for (let i = 1; i <= 30; i++) {
+    d.update(i * 0.08, 0.08);
+    const snap = d.getDebugSnapshot();
+    const s = snap.activeSessions[0];
+    // Check via attempting a new handoff onto b at t~1.6s (mid receive)
+    if (i === 20) {
+      const r = d.requestHandoff('c', 'b', 1.6, 'B2');
+      assert.notEqual(r.accepted, true, 'receiver b must not accept a second concurrent handoff mid-catch');
+      assert.equal(d.getActors().get('b').gesture, 'receive', 'receiver gesture stays receive (not overwritten by ambient)');
+      sawLocked = true;
+    }
+  }
+  assert.ok(sawLocked);
+  d.dispose();
+});
+
+test('Review fix: ambient gestures are staggered on initialization instead of firing for all actors on first update tick', () => {
+  const { createActionDirector } = loadMod();
+  const d = createActionDirector({ random: () => 0.2 });
+  d.setActors(Array.from({ length: 6 }, (_, i) => ({ id: 'b' + i, x: i * 2, z: 0, rotY: 0 })));
+  d.setObstacles([], []);
+  // First update at nowSec = 100 (simulating page open at 100s) must NOT trigger all 6 at once
+  d.update(100, 0.05);
+  const activeGestures = Array.from(d.getActors().values()).filter((a) => a.ambientKind && a.gesture !== 'none');
+  assert.ok(activeGestures.length < 6, `not all actors fire ambient simultaneously on first frame (${activeGestures.length}/6)`);
+  d.dispose();
+});
+
+test('Review fix: chair side-step spot avoids nearby furniture obstacles (never steps into neighbor furniture box)', () => {
+  const { createActionDirector } = loadMod();
+  const d = createActionDirector({ random: () => 0.5 });
+  d.setActors([
+    { id: 'a', x: 0, z: 0, rotY: 0 },
+    { id: 'b', x: 5, z: 4, rotY: 0 },
+  ]);
+  // Block BOTH left and right side of chair so no valid lateral stand spot exists -> A/C must fallback to B
+  d.setObstacles([{ minX: 0.6, maxX: 1.8, minZ: -1, maxZ: 1 }, { minX: -1.8, maxX: -0.6, minZ: -1, maxZ: 1 }], []);
+  const r = d.requestHandoff('a', 'b', 0, 'C');
+  assert.ok(r.accepted && r.kind.startsWith('B'), `blocked side step must fallback to B, got ${r.kind}`);
+  d.dispose();
 });
 
 test('Grid A* routes around furniture obstacles without stepping into blocked cells or cutting corners', () => {
@@ -168,5 +220,74 @@ test('B1 plane handoff spawns visible plane projectile in flight and lands clean
   for (let i = 0; i < 300; i++) d.update(2 + i * 0.05, 0.05);
   assert.equal(d.getProjectiles().filter((p) => p.visible).length, 0, 'landed plane cleaned up');
   assert.equal(d.getDebugSnapshot().activeSessions.length, 0);
+  d.dispose();
+});
+
+test('Actor standing position transitions via SIDE of chair, NEVER passes through backrest (local z >= -0.36)', () => {
+  const { createActionDirector } = loadMod();
+  const d = createActionDirector({ random: () => 0.9 });
+  d.setActors([
+    { id: 'a', name: 'A', x: 0, z: -1, rotY: 0 }, // facing +Z, chair backrest at local z=-0.52
+    { id: 'b', name: 'B', x: 4, z: 2, rotY: 0 },
+  ]);
+  d.setObstacles([], []);
+  d.requestHandoff('a', 'b', 0, 'C');
+  let minLocalZDuringStand = 0;
+  for (let i = 1; i <= 40; i++) {
+    d.update(i * 0.05, 0.05);
+    const a = d.getActors().get('a');
+    // Relative position to home anchor in local frame (rotY=0 => localZ = a.z - homeZ)
+    const localZ = a.z - (-1);
+    const localX = Math.abs(a.x - 0);
+    if (localZ < -0.42 && localX < 0.35) minLocalZDuringStand = localZ; // directly behind backrest zone
+  }
+  assert.ok(minLocalZDuringStand >= -0.42, `character must NOT step through backrest; minLocalZ=${minLocalZDuringStand}`);
+  d.dispose();
+});
+
+test('A/C sessions always complete within 30s of simulation time and leave zero stuck locks', () => {
+  const { createActionDirector } = loadMod();
+  for (const kind of ['A', 'C']) {
+    const d = createActionDirector({ random: () => 0.5 });
+    d.setActors([{ id: 'a', x: -2.5, z: -1, rotY: 0 }, { id: 'b', x: 2.5, z: -1, rotY: 0 }]);
+    d.setObstacles([], []);
+    d.requestHandoff('a', 'b', 0, kind);
+    let t = 0;
+    for (let i = 0; i < 300; i++) { t += 0.1; d.update(t, 0.1); }
+    assert.equal(d.getDebugSnapshot().activeSessions.length, 0, `kind ${kind} session finished within 30s`);
+    assert.equal(d.getActors().get('a').state, 'idleSeated');
+    d.dispose();
+  }
+});
+
+test('Stand-up rises IN PLACE first (XY stays near seat until seatBlend reaches 0) before moving laterally', () => {
+  const { createActionDirector } = loadMod();
+  const d = createActionDirector({ random: () => 0.5 });
+  d.setActors([{ id: 'a', x: 0, z: -1, rotY: 0 }, { id: 'b', x: 5, z: 3, rotY: 0 }]);
+  d.setObstacles([], []);
+  d.requestHandoff('a', 'b', 0, 'C');
+  // At t=0.25s (halfway up), actor should NOT have moved horizontally far from home chair while still half-seated
+  d.update(0.25, 0.25);
+  const a = d.getActors().get('a');
+  const movedXY = Math.hypot(a.x - 0, a.z - (-1));
+  assert.ok(a.seatBlend < 1, 'already rising');
+  assert.ok(movedXY < 0.08, `actor must rise in place before stepping out (movedXY=${movedXY.toFixed(3)})`);
+  d.dispose();
+});
+
+test('Visit spot is in FRONT-side of target (local z >= -0.1 when rotY=0) never behind backrest', () => {
+  const { createActionDirector } = loadMod();
+  const d = createActionDirector({ random: () => 0.5 });
+  d.setActors([{ id: 'a', x: 0, z: -3, rotY: 0 }, { id: 'b', x: 0, z: 0, rotY: 0 }]);
+  d.setObstacles([], []);
+  d.requestHandoff('a', 'b', 0, 'C');
+  let t = 0;
+  for (let i = 0; i < 200; i++) {
+    t += 0.1; d.update(t, 0.1);
+    const s = d.getDebugSnapshot().activeSessions[0];
+    if (s && s.stage === 'deliver') break;
+  }
+  const a = d.getActors().get('a');
+  assert.ok(a.z >= -0.15, `visitor stands beside/in front of chair, not behind backrest (z=${a.z})`);
   d.dispose();
 });

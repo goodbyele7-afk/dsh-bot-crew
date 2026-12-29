@@ -851,6 +851,7 @@ window.__ModuleLoader__.load({
                 const bb = new THREE.Box3().setFromObject(d.group);
                 if (!isFinite(bb.min.x)) continue;
                 if (bb.max.y - bb.min.y <= 0.08) continue; // floor rug -> walkable!
+                if (bb.min.y > 0.35) continue; // wall-mounted decor (neon signs, pegboards, skateboards) -> above floor!
                 furnRects.push({ minX: bb.min.x, maxX: bb.max.x, minZ: bb.min.z, maxZ: bb.max.z });
               }
               actionDirector.setObstacles(deskRects, furnRects);
@@ -905,10 +906,13 @@ window.__ModuleLoader__.load({
                 if (w.vrmObj) scene.remove(w.vrmObj);
                 if (w.badgeSprite) scene.remove(w.badgeSprite);
                 if (w.accHolder) scene.remove(w.accHolder);
+                if (w.handPropMesh) { scene.remove(w.handPropMesh); disposeObject3D(w.handPropMesh); }
+                if (w.bubbleSprite) { scene.remove(w.bubbleSprite); if (w.bubbleSprite.material.map) w.bubbleSprite.material.map.dispose(); w.bubbleSprite.material.dispose(); }
                 disposeObject3D(w.group);
                 if (w.vrmObj) disposeObject3D(w.vrmObj);
               }
               workstations = [];
+              if (actionDirector) actionDirector.setActors([]);
               const positions = computeDeskPositions(ls?.layoutMode || 'rows', members.length);
               rebuildDecor(ls?.items || []);
 
@@ -1063,6 +1067,11 @@ window.__ModuleLoader__.load({
 
             const animate = (now) => {
               raf = requestAnimationFrame(animate);
+              // Advance action director clock ALWAYS (even when tab hidden) so sessions never freeze half-walked
+              const nowActSec = now / 1000;
+              const dtSec = Math.max(0.001, Math.min(0.5, nowActSec - lastActionTime));
+              lastActionTime = nowActSec;
+              if (actionDirector) actionDirector.update(nowActSec, dtSec);
               if (document.visibilityState === 'hidden') return;
 
               const cur = dataRef.current;
@@ -1115,10 +1124,6 @@ window.__ModuleLoader__.load({
                 }
               }
 
-              const nowActSec = now / 1000;
-              const dtSec = Math.max(0.001, Math.min(0.1, nowActSec - lastActionTime));
-              lastActionTime = nowActSec;
-              if (actionDirector) actionDirector.update(nowActSec, dtSec);
               const actionActors = actionDirector ? actionDirector.getActors() : new Map();
 
               for (const w of workstations) {
@@ -1200,8 +1205,8 @@ window.__ModuleLoader__.load({
                   // Seated hip target = (seatW - forward*0.09, seatW.y + 0.145). Standing hip target = (actSt.x, standHipY, actSt.z).
                   const fDir = new THREE.Vector3(Math.sin(effRotY), 0, Math.cos(effRotY));
                   const sitHipPos = new THREE.Vector3(seatW.x, seatW.y + 0.145, seatW.z).addScaledVector(new THREE.Vector3(Math.sin(w.rotY), 0, Math.cos(w.rotY)), -0.09);
-                  let standHipY = 0.903;
-                  if (actSt && actSt.gesture === 'walk') standHipY = 0.903 - Math.abs(Math.sin((w.walkPhase || 0))) * 0.02;
+                  let standHipY = 0.906;
+                  if (actSt && actSt.gesture === 'walk') standHipY = 0.906 - Math.abs(Math.sin((w.walkPhase || 0))) * 0.012;
                   const actHipPos = actSt ? new THREE.Vector3(actSt.x, standHipY, actSt.z) : sitHipPos.clone();
                   const desiredHip = sitHipPos.lerp(actHipPos, 1 - seatBlend);
                   for (let iter = 0; iter < 3; iter++) {
@@ -1278,6 +1283,7 @@ window.__ModuleLoader__.load({
                 entry.mesh.visible = pr.visible !== false;
                 entry.mesh.position.set(pr.x, pr.y, pr.z);
                 entry.mesh.rotation.set(pr.rx || 0, pr.ry || 0, pr.rz || 0);
+                entry.mesh.scale.setScalar(1.4);
               }
 
               // Smooth zoom & pan interpolation (perspective camera moves closer instead of ortho.zoom)
@@ -1292,7 +1298,7 @@ window.__ModuleLoader__.load({
             };
             raf = requestAnimationFrame(animate);
             setReady(true);
-            window.__officeDebug = { scene, camera, workstations: () => workstations, camState };
+            window.__officeDebug = { scene, camera, workstations: () => workstations, camState, actionDirector, AE, THREE };
 
             cleanupFn = () => {
               try {
