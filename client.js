@@ -555,7 +555,51 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function OfficeRoomView({ activeRoom, roomMembers, iconUrl, onBackToChat, Portal, onMentionBot, onStopBot }) {
+    // Dispose Three.js geometries/materials/textures attached to a removed object subtree
+    function disposeObject3D(rootObj) {
+      if (!rootObj || typeof rootObj.traverse !== 'function') return;
+      const seenMat = new Set();
+      rootObj.traverse((o) => {
+        try {
+          if (o.geometry && !o.geometry.userData?.__keepGeo && o.geometry.dispose) o.geometry.dispose();
+          if (o.material) {
+            const mats = Array.isArray(o.material) ? o.material : [o.material];
+            for (const m of mats) {
+              if (!m || seenMat.has(m)) continue;
+              seenMat.add(m);
+              // Note: shared maps (hair tex clone etc.) disposed safely with material.dispose
+              if (m.map && m.map.dispose && !m.userData?.__sharedMap) { try { m.map.dispose(); } catch {} }
+              m.dispose && m.dispose();
+            }
+          }
+        } catch {}
+      });
+    }
+
+    // Local ErrorBoundary: any 3D/UI error inside the office must never unmount the whole Bot Crew app
+    function createOfficeErrorBoundary() {
+      if (!React.Component) return (props) => props.children || null;
+      class OfficeErrorBoundary extends React.Component {
+        constructor(props) { super(props); this.state = { err: '' }; }
+        static getDerivedStateFromError(err) { return { err: (err && err.message) || String(err || '未知渲染错误') }; }
+        componentDidCatch(err, info) { try { console.error('[Bot Crew Office]', err, info?.componentStack || ''); } catch {} }
+        render() {
+          if (this.state.err) {
+            return h('div', { className: 'bc-office-room', style: { flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10, padding: 24, color: 'var(--dsw-alias-label-primary)' } },
+              h('div', { style: { fontSize: 14, fontWeight: 600 } }, '3D 工作室渲染遇到问题，已安全拦截（不影响聊天与后台任务）'),
+              h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', maxWidth: 520, textAlign: 'center' } }, this.state.err),
+              h('button', { type: 'button', className: 'bc-btn', 'data-primary': 'true', onClick: () => this.props.onBackToChat && this.props.onBackToChat() }, '返回群聊'),
+            );
+          }
+          return this.props.children;
+        }
+      }
+      return OfficeErrorBoundary;
+    }
+    const OfficeErrorBoundary = createOfficeErrorBoundary();
+
+    function OfficeRoomView({ activeRoom: activeRoomProp, roomMembers, iconUrl, onBackToChat, Portal, onMentionBot, onStopBot, onJumpToMsg }) {
+      const activeRoom = activeRoomProp || { id: '', title: '', drafts: [], tickets: [], messages: [], files: [] };
       const mountRef = useRef(null);
       const [loadErr, setLoadErr] = useState('');
       const [ready, setReady] = useState(false);
@@ -744,7 +788,7 @@ window.__ModuleLoader__.load({
             let buildEpoch = 0;
 
             const rebuildDecor = (items) => {
-              for (const d of decorObjs) scene.remove(d.group);
+              for (const d of decorObjs) { scene.remove(d.group); disposeObject3D(d.group); }
               decorObjs = [];
               for (const it of (items || [])) {
                 try {
@@ -757,9 +801,27 @@ window.__ModuleLoader__.load({
               }
             };
 
+            // Reposition existing desk groups when user switches layout mode (NO re-parse of 10MB VRM models!)
+            const applyLayoutPositions = (mode, count) => {
+              const positions = computeDeskPositions(mode || 'rows', count);
+              workstations.forEach((w, idx) => {
+                const p = positions[idx] || { x: (idx % 3) * 2.5, z: Math.floor(idx / 3) * 2.9, rotY: 0 };
+                w.pos = p; w.rotY = p.rotY || 0;
+                w.group.position.set(p.x, 0, p.z);
+                w.group.rotation.y = p.rotY || 0;
+              });
+            };
+
             const rebuildScene = (members, roomTitle, ls) => {
               const epoch = ++buildEpoch;
-              for (const w of workstations) { scene.remove(w.group); if (w.vrmObj) scene.remove(w.vrmObj); if (w.badgeSprite) scene.remove(w.badgeSprite); if (w.accHolder) scene.remove(w.accHolder); }
+              for (const w of workstations) {
+                scene.remove(w.group);
+                if (w.vrmObj) scene.remove(w.vrmObj);
+                if (w.badgeSprite) scene.remove(w.badgeSprite);
+                if (w.accHolder) scene.remove(w.accHolder);
+                disposeObject3D(w.group);
+                if (w.vrmObj) disposeObject3D(w.vrmObj);
+              }
               workstations = [];
               const positions = computeDeskPositions(ls?.layoutMode || 'rows', members.length);
               rebuildDecor(ls?.items || []);
@@ -798,11 +860,13 @@ window.__ModuleLoader__.load({
             };
 
             rebuildScene(dataRef.current.members, dataRef.current.roomTitle, dataRef.current.layoutState);
+            let lastLayoutMode = dataRef.current.layoutState?.layoutMode || 'rows';
 
             // Drag rotate (left-drag), pan (right-drag / Shift+drag), cursor-centered wheel zoom & two-finger pinch zoom
             const dom = renderer.domElement;
             dom.style.touchAction = 'none';
-            dom.addEventListener('contextmenu', (e) => e.preventDefault());
+            const onContextMenu = (e) => e.preventDefault();
+            dom.addEventListener('contextmenu', onContextMenu);
             const pointers = new Map();
             let lx = 0, ly = 0, mode = '';
             let pinchDist = 0, pinchCx = 0, pinchCy = 0;
@@ -858,6 +922,7 @@ window.__ModuleLoader__.load({
               raycaster.setFromCamera(new THREE.Vector2(nx, ny), camera);
               const meshes = [];
               for (const w of workstations) w.group.traverse((o) => { if (o.isMesh) { o.userData.__botId = w.botId; meshes.push(o); } });
+              for (const w of workstations) { if (w.vrmObj) w.vrmObj.traverse((o) => { if (o.isMesh) { o.userData.__botId = w.botId; meshes.push(o); } }); }
               const hits = raycaster.intersectObjects(meshes, false);
               if (hits.length && hits[0].object.userData.__botId) {
                 const bid = hits[0].object.userData.__botId;
@@ -913,8 +978,12 @@ window.__ModuleLoader__.load({
               if (document.visibilityState === 'hidden') return;
 
               const cur = dataRef.current;
-              const mKey = cur.members.map((m) => m.id + m.brand + m.name).join(',') + '|' + (cur.layoutState?.layoutMode || 'rows');
-              if (mKey !== membersKey) { membersKey = mKey; rebuildScene(cur.members, cur.roomTitle, cur.layoutState); decorSig = ''; }
+              const mKey = cur.members.map((m) => m.id + m.brand + m.name).join(',');
+              if (mKey !== membersKey) { membersKey = mKey; lastLayoutMode = cur.layoutState?.layoutMode || 'rows'; rebuildScene(cur.members, cur.roomTitle, cur.layoutState); decorSig = ''; }
+              else if ((cur.layoutState?.layoutMode || 'rows') !== lastLayoutMode) {
+                lastLayoutMode = cur.layoutState?.layoutMode || 'rows';
+                applyLayoutPositions(lastLayoutMode, cur.members.length);
+              }
               // Live update furniture items without rebuilding bot sessions (fast furniture editor feedback)
               const curDecorSig = JSON.stringify(cur.layoutState?.items || []);
               if (curDecorSig !== decorSig && workstations.length >= 0) {
@@ -1061,17 +1130,28 @@ window.__ModuleLoader__.load({
 
             cleanupFn = () => {
               try {
+                cancelled = true;
+                ++buildEpoch; // abort any in-flight VRM instance builds from this mount
                 if (raf) cancelAnimationFrame(raf);
                 if (ro) ro.disconnect();
                 dom.removeEventListener('pointerdown', onDown);
                 dom.removeEventListener('pointerdown', onDownTrack);
                 dom.removeEventListener('pointerup', handleDeskClick);
+                dom.removeEventListener('contextmenu', onContextMenu);
                 window.removeEventListener('pointermove', onMove);
                 window.removeEventListener('pointerup', onUp);
                 window.removeEventListener('pointercancel', onUp);
                 dom.removeEventListener('wheel', onWheel);
+                // Remove any late-arriving VRM loads that finished after cleanup started
+                for (const w of workstations) { scene.remove(w.group); if (w.vrmObj) scene.remove(w.vrmObj); if (w.badgeSprite) scene.remove(w.badgeSprite); if (w.accHolder) scene.remove(w.accHolder); }
+                workstations = [];
+                for (const pl of planeObjs) scene.remove(pl.mesh);
+                planeObjs.length = 0;
+                disposeObject3D(scene);
                 zoomCtrlRef.current = null;
+                if (window.__officeDebug && window.__officeDebug.scene === scene) window.__officeDebug = null;
                 renderer.dispose();
+                if (renderer.forceContextLoss) { try { renderer.forceContextLoss(); } catch {} }
                 if (dom.parentNode === mount) mount.removeChild(dom);
               } catch { /* ignore */ }
             };
@@ -3410,12 +3490,26 @@ window.__ModuleLoader__.load({
                 viewTab === 'workbench' && activeRoom.type === 'group'
                   ? h(ProjectWorkbench, { room: activeRoom, bots, post, fetchSnapshot, Portal })
                   : viewTab === 'office'
-                  ? h(OfficeRoomView, {
-                      activeRoom, roomMembers, iconUrl, Portal,
-                      onBackToChat: () => setViewTab('chat'),
-                      onMentionBot: (b) => { setViewTab('chat'); setInput(`@${b.name} `); },
-                      onStopBot: (bid) => post('stop-bot', { roomId: activeRoom.id, botId: bid }).then(fetchSnapshot).catch(() => {}),
-                    })
+                  ? h(OfficeErrorBoundary, { key: `office-eb-${activeRoom.id}`, onBackToChat: () => setViewTab('chat') },
+                      h(OfficeRoomView, {
+                        activeRoom, roomMembers, iconUrl, Portal,
+                        onBackToChat: () => setViewTab('chat'),
+                        onMentionBot: (b) => { setViewTab('chat'); setInput(`@${b.name} `); },
+                        onStopBot: (bid) => post('stop-bot', { roomId: activeRoom.id, botId: bid }).then(fetchSnapshot).catch(() => {}),
+                        onJumpToMsg: (botId) => {
+                          // Switch back to chat view and jump search to the bot's latest message
+                          setViewTab('chat');
+                          const ms = (activeRoom.messages || []).filter((m) => m.botId === botId || (m.senderBotId === botId));
+                          const last = ms[ms.length - 1];
+                          if (last && last.text) {
+                            const snippet = String(last.text).replace(/\s+/g, ' ').slice(0, 8);
+                            setMsgSearchQuery(snippet);
+                            setMsgSearchIdx(0);
+                            setMsgSearchOpen(true);
+                          }
+                        },
+                      }),
+                    )
                   : h(MessageStream, {
                       activeRoom, botMeta, labels, iconUrl, onApproval, Portal,
                       onPrioritize: (mid) => post('queue-prioritize', { roomId: activeRoom.id, messageId: mid }).then(fetchSnapshot).catch(() => {}),
