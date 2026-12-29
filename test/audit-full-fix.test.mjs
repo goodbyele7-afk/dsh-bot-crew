@@ -239,13 +239,27 @@ test('Security H3: disposing a room stops its running agents, cancels pending ap
   assert.equal(engine.activeRuns.has('sess-b'), true, 'room B sessions untouched');
   assert.ok(!store.getRoom(ra.id) || true);
 
-  // user-questions intent: plan-review auto-approves without custom (no loop); CUA approval rejects cleanly
-  const planRes = await rt.waterfall('user-questions/request', {
+  // user-questions intent: plan-review now requires a VISIBLE user decision (card in the room) instead of auto-approving;
+  // CUA approval still rejects cleanly without blocking the queue
+  const planRes = rt.waterfall('user-questions/request', {
     agent: { id: 'sess-b' },
     questions: [{ id: 'plan-review', question: '批准计划？', intent: { kind: 'plan-review', approve: 'Approve' } }],
   }, async () => ({ answers: [] }));
-  assert.deepEqual(planRes.answers[0].selected, ['Approve']);
-  assert.equal(planRes.answers[0].custom, undefined);
+  // The waterfall must NOT resolve until a user decision is made; a pending approval card appears in room B for b1
+  let planSettled = false;
+  planRes.then(() => { planSettled = true; });
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(planSettled, false, 'plan-review must wait for the user instead of auto-approving');
+  const roomB = store.getRoom(rb.id);
+  const pendingPlan = (roomB.messages || []).find((m) => m.kind === 'approval' && m.status === 'pending' && m.planReview === true);
+  assert.ok(pendingPlan, 'pending plan-review card is written into the room');
+  assert.equal(pendingPlan.botId, b1.id, 'card belongs to the Bot that asked');
+  assert.equal(pendingPlan.approveLabel, 'Approve');
+  assert.ok(engine.answerApproval(pendingPlan.approvalId, 'allowed-once'), 'user approval is accepted');
+  const planOut = await planRes;
+  assert.deepEqual(planOut.answers[0].selected, ['Approve'], 'approval replies with the host approve label');
+  assert.equal(planOut.answers[0].custom, undefined);
+  assert.equal(store.getRoom(rb.id).messages.find((m) => m.id === pendingPlan.id).status, 'allowed-once');
 
   const cuaRes = await rt.waterfall('user-questions/request', {
     agent: { id: 'sess-b' },

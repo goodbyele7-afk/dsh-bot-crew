@@ -87,6 +87,7 @@ export function apply(ctx, config = {}) {
     ['/vendor/office-furniture3d.js', 'threeVendorJs'],
     ['/vendor/office-actions3d.js', 'threeVendorJs'],
     ['/vendor/office-motion-smoother.js', 'threeVendorJs'],
+    ['/vendor/office-monitor.js', 'threeVendorJs'],
     ['/vendor/gltf-loader.js', 'threeVendorJs'],
     ['/vendor/three-vrm.js', 'threeVendorJs'],
     ['/assets/anime/base.vrm', 'animeBaseModel'],

@@ -598,7 +598,7 @@ window.__ModuleLoader__.load({
     }
     const OfficeErrorBoundary = createOfficeErrorBoundary();
 
-    function OfficeRoomView({ activeRoom: activeRoomProp, roomMembers, iconUrl, onBackToChat, Portal, onMentionBot, onStopBot, onJumpToMsg }) {
+    function OfficeRoomView({ activeRoom: activeRoomProp, roomMembers, iconUrl, onBackToChat, Portal, onMentionBot, onStopBot, onJumpToMsg, onApproval, onShowInChat }) {
       const activeRoom = activeRoomProp || { id: '', title: '', drafts: [], tickets: [], messages: [], files: [] };
       const mountRef = useRef(null);
       const [loadErr, setLoadErr] = useState('');
@@ -611,6 +611,44 @@ window.__ModuleLoader__.load({
       const dataRef = useRef({ members: [], roomTitle: '', drafts: [], messages: [], tickets: [], layoutState });
       const triggerRef = useRef({ planes: [], handoffQueue: [] });
       const zoomCtrlRef = useRef(null);
+      const [selectedJobs, setSelectedJobs] = useState([]);
+      const [focusStateIdx, setFocusStateIdx] = useState(0);
+      // ---- Live monitor: per-Bot health state + team overview (data comes straight from the room snapshot/SSE) ----
+      const monitorNowRef = useRef(Date.now());
+      const [, setMonitorTick] = useState(0);
+      useEffect(() => {
+        const id = setInterval(() => { monitorNowRef.current = Date.now(); setMonitorTick((t) => (t + 1) % 100000); }, 1000);
+        return () => clearInterval(id);
+      }, []);
+      const monitor = useMemo(() => {
+        const OM = typeof window !== 'undefined' ? window.OfficeMonitor : null;
+        if (!OM || typeof OM.computeBotMonitorState !== 'function') return null;
+        const ctx = { now: monitorNowRef.current, drafts: activeRoom.drafts || [], messages: activeRoom.messages || [], tickets: activeRoom.tickets || [], files: activeRoom.files || [] };
+        const per = {};
+        const list = [];
+        for (const m of (roomMembers || [])) {
+          const st = OM.computeBotMonitorState(m, ctx);
+          per[m.id] = st;
+          list.push(st);
+        }
+        return { per, list, overview: OM.computeTeamOverview(list, { tickets: activeRoom.tickets || [] }) };
+      }, [activeRoom.drafts, activeRoom.messages, activeRoom.tickets, activeRoom.files, roomMembers, monitorNowRef.current]);
+      const monitorRef = useRef(monitor);
+      monitorRef.current = monitor;
+      // Background jobs for the selected Bot (shown in the floating card only while a workstation is selected)
+      useEffect(() => {
+        if (!selectedBotId) { setSelectedJobs([]); return; }
+        let stopped = false;
+        const load = () => {
+          fetch(`${API}/jobs?roomId=${encodeURIComponent(activeRoom.id)}`, { credentials: 'same-origin', cache: 'no-store' })
+            .then((r) => (r.ok ? r.json() : { jobs: [] }))
+            .then((j) => { if (!stopped && Array.isArray(j.jobs)) setSelectedJobs(j.jobs.filter((x) => x.botId === selectedBotId)); })
+            .catch(() => {});
+        };
+        load();
+        const id = setInterval(load, 4000);
+        return () => { stopped = true; clearInterval(id); };
+      }, [selectedBotId, activeRoom.id]);
 
       useEffect(() => {
         dataRef.current = { members: roomMembers || [], roomTitle: activeRoom.title || '', drafts: activeRoom.drafts || [], messages: activeRoom.messages || [], tickets: activeRoom.tickets || [], layoutState };
@@ -649,6 +687,7 @@ window.__ModuleLoader__.load({
             loadVendorScriptOnce(`${API}/vendor/office-furniture3d.js`, 'OfficeFurniture3D', () => !!(window.OfficeFurniture3D && window.OfficeFurniture3D.buildFurniture)),
             loadVendorScriptOnce(`${API}/vendor/office-actions3d.js`, 'OfficeActions3D', () => !!(window.OfficeActions3D && window.OfficeActions3D.createActionDirector)),
             loadVendorScriptOnce(`${API}/vendor/office-motion-smoother.js`, 'OfficeMotionSmoother', () => !!(window.OfficeMotionSmoother && window.OfficeMotionSmoother.createCharacterMotionRig)),
+            loadVendorScriptOnce(`${API}/vendor/office-monitor.js`, 'OfficeMonitor', () => !!(window.OfficeMonitor && window.OfficeMonitor.computeBotMonitorState)),
             loadVendorScriptOnce(`${API}/vendor/gltf-loader.js`, 'GLTFLoader', () => !!(window.THREE && window.THREE.GLTFLoader)),
             loadVendorScriptOnce(`${API}/vendor/three-vrm.js`, 'THREE_VRM', () => !!window.THREE_VRM),
           ]))
@@ -1131,18 +1170,22 @@ window.__ModuleLoader__.load({
 
               const actionActors = actionDirector ? actionDirector.getActors() : new Map();
 
+              const monNow = monitorRef.current;
               for (const w of workstations) {
                 const d = drafts.find((x) => x.botId === w.botId);
                 const isWorking = Boolean(d);
-                const isShell = /pwsh|bash|sh|run_code/.test(d?.activity?.toolName || '');
                 const isThink = isWorking && !d.text && !(d.activity && d.activity.toolName);
-                let statusText = '空闲待命';
-                if (isWorking) {
-                  const act = d.activity || {};
-                  if (act.toolName) {
-                    const fn = String(act.detail || '').split(/[\\/]/).pop() || act.detail || '';
-                    statusText = isShell ? '执行命令' : (act.toolName === 'read' ? '查看 ' + String(fn).slice(0, 14) : (act.toolName === 'edit' || act.toolName === 'write' ? '修改 ' + String(fn).slice(0, 14) : act.toolName));
-                  } else statusText = d.text ? '正在写回复…' : '思考中…';
+                const mst = monNow && monNow.per ? monNow.per[w.botId] : null;
+                // Badge text follows the monitor state (waiting approval / stuck / failed override plain working text)
+                let statusText = mst ? mst.label : '空闲待命';
+                if (mst && mst.state === 'working') statusText = '工作中';
+                let badgeColor = mst ? mst.color : (isWorking ? '#10b981' : '#94a3b8');
+                // Attention bubble: waiting-on-user is always shown; stuck pulses gently so it stands out without flicker
+                let attentionBubble = '';
+                if (mst && mst.state === 'waiting') {
+                  attentionBubble = '⚠ 等你批准：' + String((mst.pendingApprovals && mst.pendingApprovals[0] && mst.pendingApprovals[0].toolName) || '操作').slice(0, 14);
+                } else if (mst && mst.state === 'stuck') {
+                  if (Math.floor(now / 1500) % 2 === 0) attentionBubble = '⏳ 可能卡住了';
                 }
                 const actSt = actionActors.get(w.botId) || { seatBlend: 1, gesture: 'none', expr: null };
                 const seatBlend = actSt.seatBlend !== undefined ? actSt.seatBlend : 1;
@@ -1175,11 +1218,13 @@ window.__ModuleLoader__.load({
                 const idleDur = Math.max(2, sc.duration || 9);
                 const idlePhase = Math.min(1, Math.max(0, (tSec - sc.startedAt) / idleDur));
 
+                // A Bot blocked on an approval card is not typing: freeze its hands until the user decides
+                const isWorkingNow = isWorking && !(mst && (mst.state === 'waiting'));
                 const rigDt = Math.min(0.2, Math.max(0.004, dtSec));
                 const rigOut = w.motionRig.update({
                   act: actSt, hipSeated: sitHipPos, seatRotY: w.rotY || 0,
-                  dt: rigDt, timeSec: tSec, blink, isWorking, isThink,
-                  talkOpen: isWorking && d && d.text ? (0.12 + 0.12 * Math.sin(tSec * 12)) : 0,
+                  dt: rigDt, timeSec: tSec, blink, isWorking: isWorkingNow, isThink,
+                  talkOpen: isWorkingNow && d && d.text ? (0.12 + 0.12 * Math.sin(tSec * 12)) : 0,
                   idleStyle: sc.currentStyle, idlePhase,
                 });
 
@@ -1221,8 +1266,8 @@ window.__ModuleLoader__.load({
                     }
                   }
                 }
-                // Speech bubble sprite for chatty actions
-                const wantBubble = actSt ? actSt.bubbleText : '';
+                // Speech bubble sprite for chatty actions, overridden by monitor attention bubbles
+                const wantBubble = attentionBubble || (actSt ? actSt.bubbleText : '');
                 if (wantBubble !== w.bubbleText) {
                   if (w.bubbleSprite) { scene.remove(w.bubbleSprite); if (w.bubbleSprite.material.map) w.bubbleSprite.material.map.dispose(); w.bubbleSprite.material.dispose(); w.bubbleSprite = null; }
                   w.bubbleText = wantBubble;
@@ -1238,9 +1283,9 @@ window.__ModuleLoader__.load({
                   const hpB = w.headBone ? new THREE.Vector3() : seatW.clone().add(new THREE.Vector3(0, 1.1, 0));
                   if (w.headBone) w.headBone.getWorldPosition(hpB);
                   w.badgeSprite.position.set(hpB.x + badgeOff.x * 0.4, hpB.y + 0.48, hpB.z + badgeOff.z * 0.4);
-                  if (w.lastStatus !== statusText || w.lastActive !== isWorking) {
-                    w.badge.redraw(statusText, isWorking);
-                    w.lastStatus = statusText; w.lastActive = isWorking;
+                  if (w.lastStatus !== statusText || w.lastActive !== isWorking || w.lastStateColor !== badgeColor) {
+                    w.badge.redraw(statusText, isWorking, badgeColor);
+                    w.lastStatus = statusText; w.lastActive = isWorking; w.lastStateColor = badgeColor;
                   }
                 }
               }
@@ -1319,14 +1364,27 @@ window.__ModuleLoader__.load({
       const selectedTickets = selectedBotId ? (activeRoom.tickets || []).filter((t) => t.toBotId === selectedBotId && (t.status === 'open' || t.status === 'awaiting_review')) : [];
       const relatedFiles = selectedBot ? (activeRoom.files || []).filter((f) => !selectedBotId ? false : (f.lastBotId === selectedBotId || f.firstBotId === selectedBotId || selectedTickets.some((t) => (t.files || []).some((tf) => String(f.path).includes(tf))))).slice(0, 4) : [];
 
+      const ov = monitor ? monitor.overview : { counts: {}, pendingApprovals: 0, openTickets: 0, reviewTickets: 0, alerts: 0, busy: 0 };
+      const selectedMonitor = selectedBotId && monitor ? monitor.per[selectedBotId] : null;
+      const ovChip = (label, count, color, onClick, title) => h('button', {
+        key: label, type: 'button', title: title || label, disabled: !count, onClick,
+        style: { display: 'inline-flex', alignItems: 'center', gap: 5, padding: '2px 9px', borderRadius: 999, border: '1px solid var(--dsw-alias-border-l1)', background: 'var(--dsw-alias-bg-layer-2)', color: count ? 'var(--dsw-alias-label-primary)' : 'var(--dsw-alias-label-secondary)', fontSize: 11.5, cursor: count && onClick ? 'pointer' : 'default', opacity: count ? 1 : 0.55 },
+      }, h('span', { style: { width: 7, height: 7, borderRadius: '50%', background: color, display: 'inline-block' } }), `${label} ${count}`);
       return h('div', { className: 'bc-office-room', style: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', background: 'var(--dsw-alias-bg-base)' } },
-        h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 18px', background: 'var(--dsw-alias-bg-layer-1)', borderBottom: '1px solid var(--dsw-alias-border-l1)', flex: 'none' } },
-          h('div', { style: { display: 'flex', alignItems: 'center', gap: 10 } },
+        h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, padding: '8px 18px', background: 'var(--dsw-alias-bg-layer-1)', borderBottom: '1px solid var(--dsw-alias-border-l1)', flex: 'none', flexWrap: 'wrap' } },
+          h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
             h('strong', { style: { fontSize: 13.5 } }, `${activeRoom.title} · 3D 工作室`),
-            h('span', { style: { fontSize: 11.5, color: 'var(--dsw-alias-label-secondary)' } }, '点工位看状态与 Diff · 右上角「布置房间」自由摆放家具与切换布局'),
+            h('span', { className: 'bc-monitor-tag', title: '取消勾选后，演示互动不会触发任何真实动作', style: { fontSize: 11, padding: '1px 6px', borderRadius: 6, border: '1px dashed var(--dsw-alias-border-l2)', color: 'var(--dsw-alias-label-secondary)' } }, '实时监控'),
+            // Team overview chips (click to focus / filter; alerts jump to chat search)
+            ovChip('忙碌', ov.busy, '#22c55e', null),
+            ovChip('等审批', ov.pendingApprovals, '#f59e0b', ov.pendingApprovals ? () => { const st = monitor.list.find((x) => x.state === 'waiting'); if (st) setSelectedBotId(st.botId); } : null, '有待审批时点击定位到对应工位'),
+            ovChip('卡住', ov.counts.stuck || 0, '#f97316', ov.counts.stuck ? () => { const st = monitor.list.find((x) => x.state === 'stuck'); if (st) setSelectedBotId(st.botId); } : null, '思考/写回复超过 5 分钟、或工具调用超过 10 分钟没有新动作的 Bot'),
+            ovChip('失败', ov.counts.failed || 0, '#ef4444', ov.counts.failed ? () => { const st = monitor.list.find((x) => x.state === 'failed'); if (st) setSelectedBotId(st.botId); } : null),
+            ovChip('工单', ov.openTickets + ov.reviewTickets, '#6366f1', ov.openTickets + ov.reviewTickets ? () => onShowInChat && onShowInChat('') : null),
+            h('span', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)' } }, '点工位看详情'),
           ),
-          h('div', { style: { display: 'flex', gap: 8 } },
-            h('button', { type: 'button', className: 'bc-btn', title: '随机演示一次送飞机/纸条/走过去送文件互动', onClick: () => { demoTriggerRef.current += 1; } }, '演示互动'),
+          h('div', { style: { display: 'flex', gap: 6, alignItems: 'center' } },
+            h('button', { type: 'button', className: 'bc-btn', title: '仅演示动画，不产生真实消息（随机触发一次送飞机/纸条/走过去送文件互动）', style: { fontSize: 11.5, padding: '3px 8px', opacity: 0.85 }, onClick: () => { demoTriggerRef.current += 1; } }, '演示互动（模拟）'),
             h('button', { type: 'button', className: 'bc-btn', 'data-primary': openDecorPanel ? 'true' : undefined, onClick: () => setOpenDecorPanel((v) => !v) }, '布置房间'),
             h('button', { type: 'button', className: 'bc-btn', onClick: onBackToChat }, '返回群聊'),
           ),
@@ -1349,25 +1407,46 @@ window.__ModuleLoader__.load({
             h('button', { type: 'button', title: '复位视角', onClick: () => zoomCtrlRef.current && zoomCtrlRef.current.reset(), style: { width: 32, height: 26, border: 'none', borderRadius: 6, background: 'transparent', cursor: 'pointer', fontSize: 11, color: 'var(--dsw-alias-label-secondary)' } }, '复位'),
           ),
 
-          // Selected workstation floating card
+          // Selected workstation floating card (monitor details: state, stall timer, pending approvals, tickets, jobs, diff)
           selectedBot && h('div', {
-            style: { position: 'absolute', left: 12, bottom: 12, width: 310, maxWidth: 'calc(100% - 90px)', maxHeight: 380, overflowY: 'auto', padding: '10px 12px', borderRadius: 10, background: 'var(--dsw-alias-bg-overlay, var(--dsw-alias-bg-layer-1))', border: '1px solid var(--dsw-alias-border-l2)', boxShadow: '0 8px 24px rgba(0,0,0,0.16)', zIndex: 8, fontSize: 12 },
+            style: { position: 'absolute', left: 12, bottom: 12, width: 330, maxWidth: 'calc(100% - 90px)', maxHeight: 440, overflowY: 'auto', padding: '10px 12px', borderRadius: 10, background: 'var(--dsw-alias-bg-overlay, var(--dsw-alias-bg-layer-1))', border: '1px solid var(--dsw-alias-border-l2)', boxShadow: '0 8px 24px rgba(0,0,0,0.16)', zIndex: 8, fontSize: 12 },
             onPointerDown: (e) => e.stopPropagation(),
           },
             h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 } },
-              h('strong', { style: { fontSize: 12.5 } }, `${selectedBot.name}${selectedDraft ? ' · 干活中' : ' · 空闲'}`),
+              h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 } },
+                h('span', { style: { width: 8, height: 8, borderRadius: '50%', background: selectedMonitor ? selectedMonitor.color : (selectedDraft ? '#22c55e' : '#94a3b8'), display: 'inline-block', flex: 'none' } }),
+                h('strong', { style: { fontSize: 12.5 } }, selectedBot.name),
+                selectedMonitor && h('span', { style: { fontSize: 11, color: selectedMonitor.color, fontWeight: 600 } }, selectedMonitor.label),
+              ),
               h('button', { type: 'button', className: 'bc-btn', style: { fontSize: 10.5, padding: '0 6px' }, onClick: () => setSelectedBotId('') }, '✕'),
             ),
-            selectedDraft && h('div', { style: { marginTop: 4, fontSize: 11.5, color: 'var(--dsw-alias-label-secondary)' } },
-              selectedDraft.activity?.writeStats ? `正在写 ${selectedDraft.activity.writeStats.currentFile || ''}（${selectedDraft.activity.writeStats.writtenLines || 0} 行）` : (selectedDraft.activity?.toolName ? `执行 ${selectedDraft.activity.toolName}` : '正在思考/写回复…')),
+            h('div', { style: { marginTop: 5, fontSize: 11.5, color: 'var(--dsw-alias-label-primary)', wordBreak: 'break-word' } },
+              selectedMonitor ? selectedMonitor.detail : (selectedDraft ? '正在工作…' : '空闲待命')),
+            selectedMonitor && selectedMonitor.progress && h('div', { style: { marginTop: 2, fontSize: 11, color: 'var(--dsw-alias-label-secondary)' } }, selectedMonitor.progress),
+            selectedMonitor && selectedMonitor.ageMs !== null && selectedMonitor.ageMs !== undefined && (selectedMonitor.state === 'working' || selectedMonitor.state === 'stuck' || selectedMonitor.state === 'waiting') && h('div', { style: { marginTop: 2, fontSize: 10.5, color: 'var(--dsw-alias-label-secondary)' } }, '距上次动作 ' + Math.max(0, Math.round(selectedMonitor.ageMs / 1000)) + 's'),
+            selectedMonitor && selectedMonitor.lastError && h('div', { style: { marginTop: 5, padding: '5px 7px', borderRadius: 6, fontSize: 11, color: '#b91c1c', background: 'rgba(239,68,68,0.08)', wordBreak: 'break-word' } }, '最近失败：' + selectedMonitor.lastError),
+            selectedMonitor && selectedMonitor.pendingApprovals && selectedMonitor.pendingApprovals.length > 0 && h('div', { style: { marginTop: 6 } },
+              selectedMonitor.pendingApprovals.map((ap) => h('div', { key: ap.approvalId || ap.id, style: { padding: '6px 8px', borderRadius: 7, background: 'rgba(245,158,11,0.10)', border: '1px solid rgba(245,158,11,0.35)', marginBottom: 4 } },
+                h('div', { style: { fontSize: 11.5, fontWeight: 600, color: '#b45309' } }, (ap.planReview ? '📋 计划评审待决定：' : '⚠ 等待批准：') + (ap.toolName || 'tool')),
+                h('div', { style: { marginTop: 2, fontSize: 11, color: 'var(--dsw-alias-label-secondary)', maxHeight: 54, overflowY: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-word' } }, String(ap.text || '').slice(0, 400)),
+                h('div', { style: { marginTop: 5, display: 'flex', gap: 5, flexWrap: 'wrap' } },
+                  onApproval && h('button', { type: 'button', className: 'bc-btn', 'data-primary': 'true', style: { fontSize: 11, padding: '2px 8px' }, onClick: () => onApproval(ap.approvalId || ap.id, 'allowed-once') }, ap.planReview ? ('允许（' + (ap.approveLabel || 'Approve') + '）') : '允许一次'),
+                  onApproval && h('button', { type: 'button', className: 'bc-btn', 'data-danger': 'true', style: { fontSize: 11, padding: '2px 8px' }, onClick: () => onApproval(ap.approvalId || ap.id, 'rejected') }, ap.planReview ? '拒绝并继续规划' : '拒绝'),
+                  onShowInChat && h('button', { type: 'button', className: 'bc-btn', style: { fontSize: 11, padding: '2px 8px' }, onClick: () => { onShowInChat(''); setSelectedBotId(''); } }, '去群聊看')
+                ),
+              ))),
             h('div', { style: { marginTop: 6 } },
               selectedTickets.length
-                ? selectedTickets.slice(0, 3).map((t) => h('div', { key: t.id, style: { padding: '3px 0', fontSize: 11.5, color: t.status === 'awaiting_review' ? 'var(--dsw-alias-state-warn-primary)' : 'var(--dsw-alias-label-primary)' } },
-                    `[${t.id}] ${t.status === 'awaiting_review' ? '待验收：' : '进行中：'}${String(t.summary || t.instruction || '').slice(0, 45)}`))
+                ? selectedTickets.slice(0, 4).map((t) => h('div', { key: t.id, style: { padding: '3px 0', fontSize: 11.5, color: t.status === 'awaiting_review' ? 'var(--dsw-alias-state-warn-primary)' : 'var(--dsw-alias-label-primary)' } },
+                    '[' + t.id + '] ' + (t.status === 'awaiting_review' ? '待验收：' : '进行中：') + String(t.summary || t.instruction || '').slice(0, 45)))
                 : h('div', { style: { fontSize: 11.5, color: 'var(--dsw-alias-label-secondary)' } }, '当前没有未结工单'),
             ),
+            selectedJobs.length > 0 && h('div', { style: { marginTop: 6 } },
+              h('div', { style: { fontSize: 11, fontWeight: 600, color: 'var(--dsw-alias-label-secondary)' } }, '后台任务'),
+              selectedJobs.slice(0, 3).map((j) => h('div', { key: j.id, style: { fontSize: 11, padding: '2px 0', color: j.status === 'running' ? 'var(--dsw-alias-label-primary)' : 'var(--dsw-alias-label-secondary)' } }, (j.status === 'running' ? '▶ ' : '■ ') + String(j.label || j.command || '后台任务').slice(0, 40))),
+            ),
             relatedFiles.length > 0 && h('div', { style: { marginTop: 6, display: 'flex', flexWrap: 'wrap', gap: 4 } },
-              relatedFiles.map((f) => h('button', { key: f.path, type: 'button', className: 'bc-chip', style: { fontSize: 10.5 }, onClick: () => setDiffFilePath(f.path) }, `Diff ${String(f.path).split(/[\\/]/).pop()}`))),
+              relatedFiles.map((f) => h('button', { key: f.path, type: 'button', className: 'bc-chip', style: { fontSize: 10.5 }, onClick: () => setDiffFilePath(f.path) }, 'Diff ' + String(f.path).split(/[\\/]/).pop()))),
             h('div', { style: { marginTop: 8, display: 'flex', flexWrap: 'wrap', gap: 5 } },
               onMentionBot && h('button', { type: 'button', className: 'bc-btn', 'data-primary': 'true', style: { fontSize: 11, padding: '2px 8px' }, onClick: () => { onMentionBot(selectedBot); setSelectedBotId(''); } }, '单独 @ 他'),
               selectedDraft && onStopBot && h('button', { type: 'button', className: 'bc-btn', style: { fontSize: 11, padding: '2px 8px', color: 'var(--dsw-alias-state-error-primary)' }, onClick: () => onStopBot(selectedBot.id) }, '只停他'),
@@ -1463,13 +1542,13 @@ window.__ModuleLoader__.load({
           h(BrandAvatar, { brand, name: m.senderName, iconUrl }),
           h('div', { className: 'bc-approval' },
             h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: 12.5, fontWeight: 600 } },
-              h('span', null, `⚠️ ${m.senderName} 请求执行工具：${m.toolName || 'tool'}`),
+              h('span', null, m.planReview ? `📋 ${m.senderName} 提交了计划，等待你决定` : `⚠️ ${m.senderName} 请求执行工具：${m.toolName || 'tool'}`),
               h('span', { style: { fontSize: 11, fontWeight: 400 } }, statusLabel),
             ),
-            m.text && h('div', { style: { marginTop: 6, fontSize: 12, color: 'var(--dsw-alias-label-secondary)', whiteSpace: 'pre-wrap', wordBreak: 'break-word' } }, String(m.text).slice(0, 1200)),
+            m.planReview && m.planDetail ? h('div', { style: { marginTop: 6, fontSize: 12, color: 'var(--dsw-alias-label-secondary)', whiteSpace: 'pre-wrap', wordBreak: 'break-word', maxHeight: 220, overflowY: 'auto', padding: '6px 8px', borderRadius: 6, background: 'var(--dsw-alias-bg-layer-2)' } }, String(m.planDetail).slice(0, 4000)) : (m.text && h('div', { style: { marginTop: 6, fontSize: 12, color: 'var(--dsw-alias-label-secondary)', whiteSpace: 'pre-wrap', wordBreak: 'break-word' } }, String(m.text).slice(0, 1200))),
             m.status === 'pending' && h('div', { style: { display: 'flex', gap: 8, marginTop: 10 } },
-              h('button', { type: 'button', className: 'bc-btn', 'data-primary': 'true', onClick: () => onApproval(m.approvalId || m.id, 'allowed-once') }, labels.allowOnce),
-              h('button', { type: 'button', className: 'bc-btn', 'data-danger': 'true', onClick: () => onApproval(m.approvalId || m.id, 'rejected') }, labels.reject),
+              h('button', { type: 'button', className: 'bc-btn', 'data-primary': 'true', onClick: () => onApproval(m.approvalId || m.id, 'allowed-once') }, m.planReview ? ('允许（' + (m.approveLabel || 'Approve') + '）') : labels.allowOnce),
+              h('button', { type: 'button', className: 'bc-btn', 'data-danger': 'true', onClick: () => onApproval(m.approvalId || m.id, 'rejected') }, m.planReview ? ('拒绝（' + (m.declineLabel || 'Keep planning') + '）') : labels.reject),
             ),
           ),
         );
@@ -3648,6 +3727,8 @@ window.__ModuleLoader__.load({
                       h(OfficeRoomView, {
                         activeRoom, roomMembers, iconUrl, Portal,
                         onBackToChat: () => setViewTab('chat'),
+                        onApproval,
+                        onShowInChat: (q) => { setViewTab('chat'); if (q) { setMsgSearchQuery(q); setMsgSearchIdx(0); setMsgSearchOpen(true); } },
                         onMentionBot: (b) => { setViewTab('chat'); setInput(`@${b.name} `); },
                         onStopBot: (bid) => post('stop-bot', { roomId: activeRoom.id, botId: bid }).then(fetchSnapshot).catch(() => {}),
                         onJumpToMsg: (botId) => {

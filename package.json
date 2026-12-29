@@ -1,7 +1,7 @@
 {
   "name": "dsh-bot-crew",
-  "version": "1.3.3",
-  "description": "Multi-model Bot group chat for DeepSeek Harness: bots on different LLM providers discuss and build in a shared project workspace with @ mentions, approvals, task board, and background jobs.",
+  "version": "1.4.0",
+  "description": "Multi-model Bot group chat and live 3D office monitor for DeepSeek Harness: bots on different LLM providers discuss, hand off via tickets with file locks, remember across rooms, and work in a shared project workspace with approvals, task board, background jobs, and a real-time 3D workspace showing each Bot's status and handoff actions.",
   "license": "MIT",
   "keywords": [
     "dsh",
