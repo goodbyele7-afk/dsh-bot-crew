@@ -48,13 +48,14 @@ test('layoutOfficeRows helper places members in 3 balanced rows when >=3 people 
   assert.equal(h.layoutOfficeRows(7).length, 3);
 });
 
-test('Office view UI: top-bar toggle hides message stream, 3-row desks, custom Chibi SVG per brand, name plates, paper plane animation', () => {
+test('Office view UI: coexists with chat in linked banner mode (same-screen), desks, paper plane animation', () => {
   assert.ok(clientSrc.includes('function OfficeRoomView('), 'OfficeRoomView main-stage component exists');
   assert.ok(clientSrc.includes('OfficeModels3D'), 'uses OfficeModels3D dedicated 3D model module');
   assert.ok(clientSrc.includes('工作小屋'), '工作小屋 toggle button in header');
   assert.ok(clientSrc.includes('bc-office-room'), 'bc-office-room stage class');
   assert.ok(clientSrc.includes('buildPaperPlaneMesh'), '3D paper plane model builder exists');
-  assert.ok(clientSrc.includes("viewTab === 'office'"), 'viewTab supports office mode (hides chat stream)');
+  assert.ok(clientSrc.includes("viewTab === 'office'"), 'viewTab supports office full mode');
+  assert.ok(clientSrc.includes('officeBannerOpen'), 'same-screen linked 3D banner mode exists alongside chat stream');
 });
 
 function srcClassOffice() { return clientSrc.includes('bc-office'); }
