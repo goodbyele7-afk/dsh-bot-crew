@@ -303,7 +303,7 @@ window.__ModuleLoader__.load({
       return g;
     }
 
-    function OfficeRoomView({ activeRoom, roomMembers, iconUrl, onBackToChat, compact = false, onToggleCompact, onMentionBot, onStopBot, onJumpToMsg, focusBotRequest, Portal }) {
+    function OfficeRoomView({ activeRoom, roomMembers, iconUrl, onBackToChat, Portal, onMentionBot, onStopBot }) {
       const mountRef = useRef(null);
       const [loadErr, setLoadErr] = useState('');
       const [ready, setReady] = useState(false);
@@ -312,22 +312,10 @@ window.__ModuleLoader__.load({
       const dataRef = useRef({ members: [], roomTitle: '', drafts: [], messages: [], tickets: [] });
       const triggerRef = useRef({ planes: [], handoffQueue: [] });
       const zoomCtrlRef = useRef(null);
-      const pickHandlerRef = useRef(null);
-      const focusBotIdRef = useRef('');
 
       useEffect(() => {
         dataRef.current = { members: roomMembers || [], roomTitle: activeRoom.title || '', drafts: activeRoom.drafts || [], messages: activeRoom.messages || [], tickets: activeRoom.tickets || [] };
       }, [roomMembers, activeRoom.drafts, activeRoom.title, activeRoom.messages, activeRoom.tickets]);
-
-      // Focus camera on a specific bot workstation when requested from chat ("3D 定位") or external trigger
-      useEffect(() => {
-        const targetId = focusBotRequest?.botId || '';
-        if (!targetId || focusBotRequest.nonce === triggerRef.current.lastFocusNonce) return;
-        triggerRef.current.lastFocusNonce = focusBotRequest.nonce;
-        focusBotIdRef.current = targetId;
-        setSelectedBotId(targetId);
-        if (zoomCtrlRef.current?.focusOnBot) zoomCtrlRef.current.focusOnBot(targetId);
-      }, [focusBotRequest]);
 
       // Trigger paper planes on REAL ticket-backed handoff / dispatch events (not guessing every '@' in prose)
       useEffect(() => {
@@ -560,7 +548,6 @@ window.__ModuleLoader__.load({
               if (hits.length && hits[0].object.userData.__botId) {
                 const bid = hits[0].object.userData.__botId;
                 setSelectedBotId(bid);
-                if (pickHandlerRef.current) pickHandlerRef.current(bid);
               } else {
                 setSelectedBotId('');
               }
@@ -726,21 +713,18 @@ window.__ModuleLoader__.load({
       const selectedTickets = selectedBotId ? (activeRoom.tickets || []).filter((t) => t.toBotId === selectedBotId && (t.status === 'open' || t.status === 'awaiting_review')) : [];
       const relatedFiles = selectedBot ? (activeRoom.files || []).filter((f) => !selectedBotId ? false : (f.lastBotId === selectedBotId || f.firstBotId === selectedBotId || selectedTickets.some((t) => (t.files || []).some((tf) => String(f.path).includes(tf))))).slice(0, 4) : [];
 
-      return h('div', { className: 'bc-office-room', style: { flex: compact ? 'none' : 1, height: compact ? '230px' : undefined, minHeight: compact ? '230px' : 0, display: 'flex', flexDirection: 'column', background: 'var(--dsw-alias-bg-base)', borderBottom: compact ? '1px solid var(--dsw-alias-border-l1)' : undefined } },
-        h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: compact ? '5px 14px' : '10px 18px', background: 'var(--dsw-alias-bg-layer-1)', borderBottom: '1px solid var(--dsw-alias-border-l1)', flex: 'none' } },
+      return h('div', { className: 'bc-office-room', style: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', background: 'var(--dsw-alias-bg-base)' } },
+        h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 18px', background: 'var(--dsw-alias-bg-layer-1)', borderBottom: '1px solid var(--dsw-alias-border-l1)', flex: 'none' } },
           h('div', { style: { display: 'flex', alignItems: 'center', gap: 10 } },
-            h('strong', { style: { fontSize: compact ? 12.5 : 13.5 } }, `${activeRoom.title} · 3D 工作小屋`),
-            h('span', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)' } }, compact ? '点工位看状态与文件 · 滚轮缩放 · 拖动旋转' : '点击任意工位查看当前工单与修改文件 · 滚轮缩放 · 拖动旋转'),
+            h('strong', { style: { fontSize: 13.5 } }, `${activeRoom.title} · 3D 工作小屋`),
+            h('span', { style: { fontSize: 11.5, color: 'var(--dsw-alias-label-secondary)' } }, '点击任意工位查看当前工单与修改文件 · 滚轮缩放 · 左键拖动旋转 · 右键平移'),
           ),
-          h('div', { style: { display: 'flex', gap: 6 } },
-            h('button', { type: 'button', className: 'bc-btn', style: { fontSize: 11.5, padding: '2px 9px' }, onClick: onToggleCompact || onBackToChat }, compact ? '收起 3D' : '半屏同屏模式'),
-            !compact && onBackToChat && h('button', { type: 'button', className: 'bc-btn', style: { fontSize: 11.5, padding: '2px 9px' }, onClick: onBackToChat }, '返回群聊'),
-          ),
+          h('button', { type: 'button', className: 'bc-btn', onClick: onBackToChat }, '返回群聊'),
         ),
         h('div', { style: { flex: 1, minHeight: 0, position: 'relative' } },
           // React NEVER renders children inside mountRef — Three.js owns this DOM exclusively
           h('div', { ref: mountRef, style: { position: 'absolute', inset: 0 } }),
-          h('div', { className: 'bc-office-zoom-ctrl', style: { position: 'absolute', right: 12, bottom: 12, display: 'flex', flexDirection: compact ? 'row' : 'column', gap: 4, padding: 4, borderRadius: 10, background: 'var(--dsw-alias-bg-layer-1)', border: '1px solid var(--dsw-alias-border-l1)', zIndex: 5 } },
+          h('div', { className: 'bc-office-zoom-ctrl', style: { position: 'absolute', right: 16, bottom: 16, display: 'flex', flexDirection: 'column', gap: 4, padding: 6, borderRadius: 10, background: 'var(--dsw-alias-bg-layer-1)', border: '1px solid var(--dsw-alias-border-l1)', zIndex: 5 } },
             h('button', { type: 'button', title: '放大', onClick: () => zoomCtrlRef.current && zoomCtrlRef.current.zoomBy(1.25), style: { width: 28, height: 26, border: 'none', borderRadius: 6, background: 'transparent', cursor: 'pointer', fontSize: 15, fontWeight: 600, color: 'var(--dsw-alias-label-primary)' } }, '＋'),
             h('button', { type: 'button', title: '缩小', onClick: () => zoomCtrlRef.current && zoomCtrlRef.current.zoomBy(0.8), style: { width: 28, height: 26, border: 'none', borderRadius: 6, background: 'transparent', cursor: 'pointer', fontSize: 15, fontWeight: 600, color: 'var(--dsw-alias-label-primary)' } }, '－'),
             h('button', { type: 'button', title: '复位视角', onClick: () => zoomCtrlRef.current && zoomCtrlRef.current.reset(), style: { width: 32, height: 26, border: 'none', borderRadius: 6, background: 'transparent', cursor: 'pointer', fontSize: 11, color: 'var(--dsw-alias-label-secondary)' } }, '复位'),
@@ -748,7 +732,7 @@ window.__ModuleLoader__.load({
 
           // Selected workstation floating card
           selectedBot && h('div', {
-            style: { position: 'absolute', left: 12, bottom: 12, width: 310, maxWidth: 'calc(100% - 90px)', maxHeight: compact ? 195 : 420, overflowY: 'auto', padding: '10px 12px', borderRadius: 10, background: 'var(--dsw-alias-bg-overlay, var(--dsw-alias-bg-layer-1))', border: '1px solid var(--dsw-alias-border-l2)', boxShadow: '0 8px 24px rgba(0,0,0,0.16)', zIndex: 8, fontSize: 12 },
+            style: { position: 'absolute', left: 12, bottom: 12, width: 310, maxWidth: 'calc(100% - 90px)', maxHeight: 380, overflowY: 'auto', padding: '10px 12px', borderRadius: 10, background: 'var(--dsw-alias-bg-overlay, var(--dsw-alias-bg-layer-1))', border: '1px solid var(--dsw-alias-border-l2)', boxShadow: '0 8px 24px rgba(0,0,0,0.16)', zIndex: 8, fontSize: 12 },
             onPointerDown: (e) => e.stopPropagation(),
           },
             h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 } },
@@ -927,7 +911,7 @@ window.__ModuleLoader__.load({
     });
 
     // Dispatch bubble: ticket handoffs render as a natural "@队友 ..." bubble with a small ticket tag; legacy plan cards render cleanly
-    const DispatchBubble = memoFn(function DispatchBubble({ m, botBrand, iconUrl, onFocusBot3D }) {
+    const DispatchBubble = memoFn(function DispatchBubble({ m, botBrand, iconUrl }) {
       if (Array.isArray(m.toBotIds) && m.toBotIds.length && !String(m.text || '').startsWith('🧠')) {
         const restText = String(m.text || '').replace(/^@\S+\s*/, '');
         return h('div', { style: { display: 'flex', gap: 10, alignItems: 'flex-start' } },
@@ -936,7 +920,6 @@ window.__ModuleLoader__.load({
             h('div', { style: { fontSize: 11.5, color: 'var(--dsw-alias-label-secondary)', marginBottom: 4, display: 'flex', alignItems: 'center', gap: 6 } },
               h('span', null, m.senderName || 'Bot'),
               h('span', { style: { fontSize: 10.5, padding: '0 6px', borderRadius: 999, background: 'var(--dsw-alias-bg-layer-2)', border: '1px solid var(--dsw-alias-border-l2)' } }, `派单 ${m.ticketId || ''}`),
-              onFocusBot3D && m.ticketId && h('button', { type: 'button', className: 'bc-chip', style: { fontSize: 10, padding: '0 6px' }, onClick: () => onFocusBot3D(m.toBotIds[0]) }, '3D 定位'),
             ),
             h('div', { style: { background: 'var(--dsw-alias-bg-layer-1)', border: '1px solid var(--dsw-alias-border-l2)', borderRadius: 12, padding: '9px 13px', fontSize: 13, lineHeight: 1.65, whiteSpace: 'pre-wrap', color: 'var(--dsw-alias-label-primary)' } },
               h('span', { style: { color: 'var(--dsw-alias-brand-primary, #4d6bfe)', fontWeight: 600 } }, m.text.match(/^@\S+/)?.[0] || ''),
@@ -1112,14 +1095,14 @@ window.__ModuleLoader__.load({
       return out;
     }
 
-    const HistoryMessageList = memoFn(function HistoryMessageList({ messages, botMeta, labels, iconUrl, onApproval, Portal, onPrioritize, onRetry, onForward, forwardTargets, forwardOpenId, activeHitId, onFocusBot3D }) {
+    const HistoryMessageList = memoFn(function HistoryMessageList({ messages, botMeta, labels, iconUrl, onApproval, Portal, onPrioritize, onRetry, onForward, forwardTargets, forwardOpenId, activeHitId }) {
       const folded = useMemo(() => foldToolAndApprovalNoise(messages), [messages]);
       return h(React.Fragment, null, folded.map((item) => {
         if (item._toolGroup) {
           return h(ToolGroupRow, { key: item.key, group: item });
         }
         if (item.kind === 'dispatch') {
-          return h(DispatchBubble, { key: item.id, m: item, botBrand: item.botId && botMeta?.[item.botId]?.brand || 'deepseek', iconUrl, onFocusBot3D });
+          return h(DispatchBubble, { key: item.id, m: item, botBrand: item.botId && botMeta?.[item.botId]?.brand || 'deepseek', iconUrl });
         }
         const m = item;
         const b = (m.botId && botMeta && botMeta[m.botId]) || {};
@@ -1143,7 +1126,7 @@ window.__ModuleLoader__.load({
     });
 
     // Smart scroll container + drafts: auto-scroll ONLY when user is near bottom; floating "back to bottom" button otherwise.
-    function MessageStream({ activeRoom, botMeta, labels, iconUrl, onApproval, Portal, onPrioritize, onStopBot, onRetry, onForward, forwardTargets, searchQuery, activeHitIndex, onFocusBot3D }) {
+    function MessageStream({ activeRoom, botMeta, labels, iconUrl, onApproval, Portal, onPrioritize, onStopBot, onRetry, onForward, forwardTargets, searchQuery, activeHitIndex }) {
       const scrollRef = useRef(null);
       const stickRef = useRef(true);
       const [showJump, setShowJump] = useState(false);
@@ -1212,7 +1195,6 @@ window.__ModuleLoader__.load({
             forwardTargets,
             forwardOpenId,
             activeHitId,
-            onFocusBot3D,
           }),
           h(DraftBubbles, { drafts, botMeta, iconUrl, typingLabel: labels.typing, Portal, onStopBot }),
         ),
@@ -2447,8 +2429,7 @@ window.__ModuleLoader__.load({
       const [msgSearchOpen, setMsgSearchOpen] = useState(false);
       const [msgSearchQuery, setMsgSearchQuery] = useState('');
       const [msgSearchIdx, setMsgSearchIdx] = useState(0);
-      const [officeBannerOpen, setOfficeBannerOpen] = useState(false);
-      const [focusBotRequest, setFocusBotRequest] = useState(null);
+
 
       // Per-room draft text persistence (kept in localStorage so refresh or switching rooms never loses half-typed text)
       useEffect(() => {
@@ -3003,11 +2984,7 @@ window.__ModuleLoader__.load({
                     activeRoom.type === 'group' && h('div', { className: 'bc-seg-tabs' },
                       h('button', { type: 'button', className: 'bc-seg-tab', 'data-on': viewTab === 'chat' ? 'true' : 'false', onClick: () => setViewTab('chat') }, '群聊'),
                       h('button', { type: 'button', className: 'bc-seg-tab', 'data-on': viewTab === 'workbench' ? 'true' : 'false', onClick: () => setViewTab('workbench') }, '任务与文件'),
-                      h('button', { type: 'button', className: 'bc-seg-tab', 'data-on': (viewTab === 'office' || officeBannerOpen) ? 'true' : 'false', onClick: () => {
-                        if (viewTab === 'office') { setViewTab('chat'); setOfficeBannerOpen(false); }
-                        else if (officeBannerOpen) { setOfficeBannerOpen(false); }
-                        else { setOfficeBannerOpen(true); setViewTab('chat'); }
-                      }, title: '默认开启上方 3D 横幅 + 下方群聊同屏联动；也可放大半屏/全屏' }, '工作小屋'),
+                      h('button', { type: 'button', className: 'bc-seg-tab', 'data-on': viewTab === 'office' ? 'true' : 'false', onClick: () => setViewTab(viewTab === 'office' ? 'chat' : 'office') }, '工作小屋'),
                     ),
                     msgSearchOpen
                       ? h('div', { style: { display: 'inline-flex', alignItems: 'center', gap: 4, border: '1px solid var(--dsw-alias-border-l2)', borderRadius: 999, padding: '1px 8px', background: 'var(--dsw-alias-bg-layer-1)' } },
@@ -3049,35 +3026,13 @@ window.__ModuleLoader__.load({
                   ? h(ProjectWorkbench, { room: activeRoom, bots, post, fetchSnapshot, Portal })
                   : viewTab === 'office'
                   ? h(OfficeRoomView, {
-                      activeRoom, roomMembers, iconUrl, compact: false, Portal,
-                      onToggleCompact: () => { setViewTab('chat'); setOfficeBannerOpen(true); },
-                      onBackToChat: () => { setViewTab('chat'); setOfficeBannerOpen(false); },
-                      focusBotRequest,
+                      activeRoom, roomMembers, iconUrl, Portal,
+                      onBackToChat: () => setViewTab('chat'),
                       onMentionBot: (b) => { setViewTab('chat'); setInput(`@${b.name} `); },
                       onStopBot: (bid) => post('stop-bot', { roomId: activeRoom.id, botId: bid }).then(fetchSnapshot).catch(() => {}),
-                      onJumpToMsg: (bid) => { setViewTab('chat'); setTimeout(() => {
-                        const msgs = (activeRoom.messages || []).filter((m) => m.botId === bid && m.kind === 'bot');
-                        const last = msgs[msgs.length - 1];
-                        if (last) { const el = document.querySelector(`[data-msgid="${last.id}"]`); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
-                      }, 60); },
                     })
-                  : h(React.Fragment, null,
-                    officeBannerOpen && activeRoom.type === 'group' && h(OfficeRoomView, {
-                      activeRoom, roomMembers, iconUrl, compact: true, Portal,
-                      onToggleCompact: () => setOfficeBannerOpen(false),
-                      onBackToChat: () => setOfficeBannerOpen(false),
-                      focusBotRequest,
-                      onMentionBot: (b) => { setInput(`@${b.name} `); },
-                      onStopBot: (bid) => post('stop-bot', { roomId: activeRoom.id, botId: bid }).then(fetchSnapshot).catch(() => {}),
-                      onJumpToMsg: (bid) => {
-                        const msgs = (activeRoom.messages || []).filter((m) => m.botId === bid && m.kind === 'bot');
-                        const last = msgs[msgs.length - 1];
-                        if (last) { const el = document.querySelector(`[data-msgid="${last.id}"]`); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
-                      },
-                    }),
-                    h(MessageStream, {
+                  : h(MessageStream, {
                       activeRoom, botMeta, labels, iconUrl, onApproval, Portal,
-                      onFocusBot3D: (botId) => { setOfficeBannerOpen(true); setFocusBotRequest({ botId, nonce: Date.now() }); },
                       onPrioritize: (mid) => post('queue-prioritize', { roomId: activeRoom.id, messageId: mid }).then(fetchSnapshot).catch(() => {}),
                       onStopBot: (botId) => post('stop-bot', { roomId: activeRoom.id, botId }).then(fetchSnapshot).catch(() => {}),
                       onRetry: (mid) => { setBusyRooms((s) => ({ ...s, [activeRoom.id]: true })); post('retry-message', { roomId: activeRoom.id, messageId: mid }).then(fetchSnapshot).catch(() => {}); },
@@ -3094,8 +3049,8 @@ window.__ModuleLoader__.load({
                       forwardTargets: roomMembers,
                       searchQuery: msgSearchOpen ? msgSearchQuery : '',
                       activeHitIndex: msgSearchIdx,
-                    })),
-                (viewTab !== 'office' && viewTab !== 'workbench') && h(CompactComposer, {
+                    }),
+                viewTab === 'chat' && h(CompactComposer, {
                   activeRoom,
                   input,
                   onInputChange,
