@@ -189,6 +189,8 @@ window.__ModuleLoader__.load({
 .bc-main { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
 .bc-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 18px; border-bottom: 1px solid var(--dsw-alias-border-l1); background: var(--dsw-alias-bg-layer-1); flex: none; }
 .bc-stream { flex: 1; overflow-y: auto; padding: 16px 22px; display: flex; flex-direction: column; gap: 12px; }
+.bc-stream > * { flex-shrink: 0; }
+.bc-tool-detail-row { font-size: 11.5px; line-height: 1.6; padding: 3px 8px; border-radius: 5px; background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; }
 .bc-msg { display: flex; gap: 10px; align-items: flex-start; max-width: min(780px, 86%); }
 .bc-msg[data-self="true"] { align-self: flex-end; flex-direction: row-reverse; max-width: min(640px, 76%); }
 .bc-msg-body-col { display: flex; flex-direction: column; min-width: 0; flex: 1; gap: 6px; }
@@ -984,7 +986,7 @@ window.__ModuleLoader__.load({
       const summaryLabel = items.length
         ? `${group.senderName || 'Bot'} 执行了 ${items.length} 步工具${names ? `（${names}）` : ''}`
         : `${group.senderName || 'Bot'} 的审批记录`;
-      return h('div', { style: { fontSize: 11.5, color: 'var(--dsw-alias-label-secondary)' } },
+      return h('div', { style: { fontSize: 11.5, lineHeight: 1.6, color: 'var(--dsw-alias-label-secondary)', flexShrink: 0, width: '100%', maxWidth: '100%' } },
         h('button', {
           type: 'button',
           style: { border: '1px solid var(--dsw-alias-border-l1)', background: 'var(--dsw-alias-bg-layer-2)', color: 'var(--dsw-alias-label-secondary)', borderRadius: 6, padding: '3px 10px', fontSize: 11.5, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6, maxWidth: '92%', textAlign: 'left' },
@@ -996,9 +998,9 @@ window.__ModuleLoader__.load({
           hasErr && h('span', { style: { color: 'var(--dsw-alias-state-error-primary, #dc2626)', fontSize: 11 } }, `${items.filter((i) => i.toolStatus === 'error').length} 失败`),
           h('span', { style: { opacity: .65 } }, open ? '▾ 收起' : '▸ 明细'),
         ),
-        open && h('div', { style: { marginTop: 5, display: 'flex', flexDirection: 'column', gap: 3, paddingLeft: 14, borderLeft: '2px solid var(--dsw-alias-border-l1)', maxHeight: 260, overflowY: 'auto' } },
-          items.map((it) => h('div', { key: it.id, className: 'bc-tool', 'data-status': it.toolStatus || 'running', style: { animation: 'none', maxWidth: '100%' }, title: it.text }, `${it.toolStatus === 'error' ? '✕' : '·'} ${it.text}`)),
-          (group.approvals || []).map((ap) => h('div', { key: ap.id, style: { fontSize: 11, opacity: .85, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, `审批：${ap.status === 'allowed-once' ? '已允许' : ap.status === 'rejected' ? '已拒绝' : '已取消'} · ${String(ap.text || '').slice(0, 80)}`)),
+        open && h('div', { style: { marginTop: 6, display: 'flex', flexDirection: 'column', gap: 4, paddingLeft: 14, borderLeft: '2px solid var(--dsw-alias-border-l1)', maxHeight: 280, overflowY: 'auto', overflowX: 'hidden' } },
+          items.map((it) => h('div', { key: it.id, className: 'bc-tool-detail-row', title: it.text }, `${it.toolStatus === 'error' ? '✕' : '·'} ${it.text}`)),
+          (group.approvals || []).map((ap) => h('div', { key: ap.id, className: 'bc-tool-detail-row' }, `审批：${ap.status === 'allowed-once' ? '已允许' : ap.status === 'rejected' ? '已拒绝' : '已取消'} · ${String(ap.text || '').slice(0, 120)}`)),
         ),
       );
     });
