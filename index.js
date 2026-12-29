@@ -82,4 +82,17 @@ export function apply(ctx, config = {}) {
     path: `${ROUTE_PREFIX}/vendor/office-models3d.js`,
     handler: h.threeVendorJs,
   }), 'bot-crew: 3D office models module');
+  for (const [slug, handlerName] of [
+    ['/vendor/office-anime-engine.js', 'threeVendorJs'],
+    ['/vendor/gltf-loader.js', 'threeVendorJs'],
+    ['/vendor/three-vrm.js', 'threeVendorJs'],
+    ['/assets/anime/base.vrm', 'animeBaseModel'],
+  ]) {
+    ctx.effect(() => ctx.webServer.register({
+      kind: 'exact',
+      auth: 'required',
+      path: `${ROUTE_PREFIX}${slug}`,
+      handler: h[handlerName],
+    }), `bot-crew: ${slug}`);
+  }
 }

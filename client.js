@@ -289,6 +289,77 @@ window.__ModuleLoader__.load({
       return window[cacheKey];
     }
 
+    // Cached base GLB ArrayBuffer for VRM loading (fetched once from local plugin route)
+    var __animeVrmBufferPromise = null;
+    function fetchAnimeBaseBuffer() {
+      if (!__animeVrmBufferPromise) {
+        __animeVrmBufferPromise = fetch(`${API}/assets/anime/base.vrm`, { credentials: 'same-origin' })
+          .then((r) => { if (!r.ok) throw new Error('模型加载失败 HTTP ' + r.status); return r.arrayBuffer(); });
+      }
+      return __animeVrmBufferPromise;
+    }
+
+    function loadVrmFromBuffer(THREE, buffer, resourcePath) {
+      return new Promise((resolve, reject) => {
+        const loader = new THREE.GLTFLoader();
+        if (window.THREE_VRM && window.THREE_VRM.VRMLoaderPlugin) {
+          loader.register((parser) => new window.THREE_VRM.VRMLoaderPlugin(parser));
+        }
+        const url = URL.createObjectURL(new Blob([buffer], { type: 'application/octet-stream' }));
+        try {
+          loader.load(url, (gltf) => { try { URL.revokeObjectURL(url); } catch {} resolve(gltf); }, undefined, (e) => { try { URL.revokeObjectURL(url); } catch {} reject(e); });
+        } catch (e) { try { URL.revokeObjectURL(url); } catch {} reject(e); }
+      });
+    }
+
+    // Build one real-proportion anime avatar instance for a Bot from a fresh VRM instance
+    function buildAnimeBotInstance(THREE, AE, vrm, origHairTex, member) {
+      const brandKey = (member.brand && AE.looks[member.brand]) ? member.brand : 'custom';
+      const look = AE.getLook(brandKey);
+      AE.toToonMaterials(vrm.scene);
+
+      // Keep original VRoid T-shirt mesh Body_4 with its own alpha texture (NO alphaTest cutout!) + brand color tint
+      vrm.scene.traverse((o) => {
+        if (!o.isMesh || !o.material) return;
+        const ms = Array.isArray(o.material) ? o.material : [o.material];
+        for (const m of ms) {
+          if (!m.name) continue;
+          if (m.name.startsWith('Tops_01_CLOTH')) { m.color = new THREE.Color(look.top).lerp(new THREE.Color(0xffffff), 0.25); m.alphaTest = 0; m.transparent = false; }
+          if (m.name.startsWith('Bottoms_01_CLOTH')) { m.color = new THREE.Color(0x334155); m.alphaTest = 0; }
+        }
+      });
+
+      // Hair styling & texture recolor (preserve native sculpted strand texture)
+      const hairMesh = vrm.scene.getObjectByName('Hair');
+      if (hairMesh) {
+        AE.sculptHair(THREE, hairMesh, look.style);
+        const recTex = origHairTex ? AE.recolorHairTexture(THREE, origHairTex, look.hair, look.hairShade) : null;
+        hairMesh.material = new THREE.MeshToonMaterial({ color: recTex ? 0xffffff : new THREE.Color(look.hair), map: recTex || null, side: THREE.DoubleSide });
+        hairMesh.castShadow = true;
+      }
+      vrm.scene.traverse((o) => {
+        if (o.isMesh && o.material) {
+          for (const m of (Array.isArray(o.material) ? o.material : [o.material])) {
+            if (m.name && m.name.includes('HairBack')) m.color = new THREE.Color(look.hair);
+          }
+        }
+      });
+
+      // Floating crisp name badge sprite (updated on status change)
+      const badge = AE.createNameBadge(THREE, member.name || 'Bot', look.hair, '');
+      // Apply matching HA_Short morph on Face mesh too so bangs & back hair align with chosen style
+      vrm.scene.traverse((o) => {
+        if (o.isMesh && o.morphTargetDictionary) {
+          const k = 'Face_Blendshape.Fcl_HA_Short';
+          if (o.morphTargetDictionary[k] !== undefined) o.morphTargetInfluences[o.morphTargetDictionary[k]] = look.style === 'spikyShort' ? 0.95 : (look.style === 'bob' || look.style === 'buns' ? 0.72 : 0);
+          const ku = 'Face_Blendshape.Fcl_HA_ShortUp';
+          if (o.morphTargetDictionary[ku] !== undefined) o.morphTargetInfluences[o.morphTargetDictionary[ku]] = look.style === 'spikyShort' ? 0.85 : (look.style === 'twinTails' ? 0.35 : 0);
+        }
+      });
+      const resetHairSprings = AE.lockHairSprings ? AE.lockHairSprings(vrm.scene) : null;
+      return { vrm, look, badge, accType: look.acc, accColor: look.hair, hairHex: look.hair, resetHairSprings };
+    }
+
     function buildPaperPlaneMesh(THREE) {
       const g = new THREE.Group();
       const geo = new THREE.BufferGeometry();
@@ -337,14 +408,36 @@ window.__ModuleLoader__.load({
       useEffect(() => {
         let cancelled = false;
         let cleanupFn = null;
-        Promise.all([
-          loadVendorScriptOnce(`${API}/vendor/three.classic.js`, 'THREE', () => window.THREE && !!window.THREE.WebGLRenderer),
-          loadVendorScriptOnce(`${API}/vendor/office-models3d.js`, 'OfficeModels3D', () => !!(window.OfficeModels3D && window.OfficeModels3D.buildWorkstation)),
-        ]).then(() => {
+        // Load three.js FIRST (must exist before GLTFLoader / THREE_VRM which destructure window.THREE at script eval time),
+        // then parallel-load dependent vendor scripts, while fetching base VRM binary concurrently.
+        const threeFirst = loadVendorScriptOnce(`${API}/vendor/three.classic.js`, 'THREE', () => window.THREE && !!window.THREE.WebGLRenderer)
+          .then(() => Promise.all([
+            loadVendorScriptOnce(`${API}/vendor/office-models3d.js`, 'OfficeModels3D', () => !!(window.OfficeModels3D && window.OfficeModels3D.buildWorkstation)),
+            loadVendorScriptOnce(`${API}/vendor/gltf-loader.js`, 'GLTFLoader', () => !!(window.THREE && window.THREE.GLTFLoader)),
+            loadVendorScriptOnce(`${API}/vendor/three-vrm.js`, 'THREE_VRM', () => !!window.THREE_VRM),
+          ]))
+          .then(() => loadVendorScriptOnce(`${API}/vendor/office-anime-engine.js`, 'OfficeAnimeEngine', () => !!window.OfficeAnimeEngine));
+        Promise.all([threeFirst, fetchAnimeBaseBuffer()]).then(async ([, baseBuffer]) => {
           try {
             if (cancelled || !mountRef.current) return;
             const THREE = window.THREE;
             const OM = window.OfficeModels3D;
+            const AE = window.OfficeAnimeEngine;
+            // Preload one reference VRM to compute optimal arm pose & extract original hair texture image
+            const refGltf = await loadVrmFromBuffer(THREE, baseBuffer);
+            const typingAngles = AE.computeTypingArmAngles(THREE, refGltf.userData.vrm);
+            let origHairTex = null;
+            refGltf.scene.traverse((o) => {
+              if (origHairTex || !o.isMesh) return;
+              const mats = Array.isArray(o.material) ? o.material : [o.material];
+              for (const m of mats) {
+                if (m.name && m.name.startsWith('Hair_00_HAIR')) {
+                  origHairTex = m.map || (m.uniforms && m.uniforms.map && m.uniforms.map.value) || null;
+                  if (origHairTex) break;
+                }
+              }
+            });
+            if (cancelled || !mountRef.current) return;
             const mount = mountRef.current;
             const W = mount.clientWidth || 1100, H = mount.clientHeight || 640;
 
@@ -389,14 +482,14 @@ window.__ModuleLoader__.load({
             sun.shadow.camera.far = 60;
             scene.add(sun);
 
-            const frustum = 13.5;
+            const frustum = 8.2;
             const camera = new THREE.OrthographicCamera(-frustum * (W / H) / 2, frustum * (W / H) / 2, frustum / 2, -frustum / 2, 0.1, 200);
-            const homeView = { azimuth: 0.26, elevation: 0.88, zoom: 1, tx: 0, ty: 0.5, tz: 0 };
+            const homeView = { azimuth: 0.14, elevation: 0.40, zoom: 1.45, tx: 0, ty: 0.88, tz: 0.35 };
             const camState = {
               azimuth: homeView.azimuth, elevation: homeView.elevation,
-              zoom: 1, targetZoom: 1,
-              target: new THREE.Vector3(0, 0.5, 0),
-              targetGoal: new THREE.Vector3(0, 0.5, 0),
+              zoom: homeView.zoom, targetZoom: homeView.zoom,
+              target: new THREE.Vector3(homeView.tx, homeView.ty, homeView.tz),
+              targetGoal: new THREE.Vector3(homeView.tx, homeView.ty, homeView.tz),
             };
             const MIN_ZOOM = 0.35, MAX_ZOOM = 5.0;
             const applyCam = () => {
@@ -441,46 +534,61 @@ window.__ModuleLoader__.load({
             let membersKey = '';
             let lastRoomTitle = '';
 
+            // Build lightweight modern room floor rug & wall whiteboard without Q-version furniture assumptions
+            const roomEnvGroup = new THREE.Group();
+            scene.add(roomEnvGroup);
+            let buildEpoch = 0;
+
             const rebuildScene = (members, roomTitle) => {
-              // Remove previous workstations & decor cleanly
-              for (const w of workstations) scene.remove(w.group);
+              const epoch = ++buildEpoch;
+              for (const w of workstations) { scene.remove(w.group); if (w.vrmObj) scene.remove(w.vrmObj); if (w.badgeSprite) scene.remove(w.badgeSprite); if (w.accHolder) scene.remove(w.accHolder); }
               workstations = [];
-              if (decorGroup) { scene.remove(decorGroup); decorGroup = null; }
-              if (decorCtl && decorCtl.root) scene.remove(decorCtl.root);
+              while (roomEnvGroup.children.length) roomEnvGroup.remove(roomEnvGroup.children[0]);
 
-              const rowCounts = layoutOfficeRows(Math.max(1, members.length));
-              const spacingX = 3.3, rowSpacingZ = 2.85;
-              // Row 0 closest to camera (+Z)
+              // Soft studio room rug
+              const rug = new THREE.Mesh(new THREE.PlaneGeometry(Math.max(8, members.length * 2.0), 10.5), new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.95 }));
+              rug.rotation.x = -Math.PI / 2; rug.position.set(0, 0.01, 0.3); rug.receiveShadow = true;
+              roomEnvGroup.add(rug);
+
+              const spacingX = 2.55, rowSpacingZ = 3.4;
               const positions = [];
+              // Simple balanced rows (up to 4 per row for wider desks)
+              const perRow = members.length <= 3 ? members.length : (members.length === 4 ? 4 : Math.ceil(members.length / 2));
               let idx = 0;
-              rowCounts.forEach((cnt, rIdx) => {
+              for (let r = 0; idx < members.length; r++) {
+                const left = members.length - idx;
+                const cnt = r === 0 ? Math.min(perRow, left) : Math.min(perRow, left);
                 const startX = -((cnt - 1) * spacingX) / 2;
-                const z = ((rowCounts.length - 1) / 2 - rIdx) * rowSpacingZ;
-                for (let c = 0; c < cnt; c++) {
-                  const m = members[idx++];
-                  if (!m) continue;
-                  positions.push({ x: startX + c * spacingX, z });
-                }
-              });
+                const z = (r - 0.35) * rowSpacingZ;
+                for (let c = 0; c < cnt; c++) { positions.push({ x: startX + c * spacingX, z }); idx++; }
+              }
 
-              // Build room decor with layout metadata (check return group vs scene-rooted group)
-              const tmpScene = new THREE.Scene();
-              const ctl = OM.buildRoomDecor(THREE, tmpScene, roomTitle, { rowCounts, positions, groupSpacingX: spacingX, rowSpacingZ: rowSpacingZ });
-              decorCtl = ctl;
-              // Move all children built into tmpScene into real scene (clean up tracked group for disposal)
-              decorGroup = new THREE.Group();
-              while (tmpScene.children.length) decorGroup.add(tmpScene.children[0]);
-              scene.add(decorGroup);
-
-              // Build workstations
-              members.forEach((m, i) => {
+              // Async build each real-proportion VRM avatar from cached base buffer
+              Promise.all(members.map(async (m, i) => {
                 const p = positions[i] || { x: 0, z: 0 };
-                const ws = OM.buildWorkstation(THREE, { id: m.id, name: m.name, brand: m.brand }, { tag: botShortTag(m) });
+                const gltf = await loadVrmFromBuffer(THREE, baseBuffer);
+                if (epoch !== buildEpoch || cancelled) return null;
+                const inst = buildAnimeBotInstance(THREE, AE, gltf.userData.vrm, origHairTex, m);
+                const ws = AE.buildAnimeWorkstation(THREE, inst.look, m.name, botShortTag(m));
                 ws.group.position.set(p.x, 0, p.z);
-                ws.chibi.meta = Object.assign({}, ws.chibi.meta, { brand: m.brand, name: m.name });
                 scene.add(ws.group);
-                workstations.push(Object.assign({}, ws, { botId: m.id, botName: m.name, tag: botShortTag(m), brand: m.brand, pos: p }));
-              });
+
+                // Accessory holder in scene space following head bone
+                const acc = AE.buildAccessory(THREE, inst.accType, inst.look);
+                const accHolder = new THREE.Group();
+                accHolder.add(acc);
+                scene.add(accHolder);
+
+                scene.add(inst.vrm.scene);
+                inst.vrm.scene.position.set(p.x, 0.0, p.z - 0.22);
+                scene.add(inst.badge.sprite);
+                workstations.push({
+                  group: ws.group, monitorGroup: ws.monitorGroup, botId: m.id, botName: m.name, tag: botShortTag(m), brand: m.brand, pos: p,
+                  vrm: inst.vrm, vrmObj: inst.vrm.scene, resetHairSprings: inst.resetHairSprings, badge: inst.badge, badgeSprite: inst.badge.sprite, accHolder, accOffset: { x: 0, y: 0.095, z: 0.015 },
+                  headBone: inst.vrm.scene.getObjectByName('J_Bip_C_Head'), lastStatus: '', lastActive: null,
+                });
+                return true;
+              }));
             };
 
             rebuildScene(dataRef.current.members, dataRef.current.roomTitle);
@@ -602,10 +710,6 @@ window.__ModuleLoader__.load({
               const cur = dataRef.current;
               const mKey = cur.members.map((m) => m.id + m.brand + m.name).join(',');
               if (mKey !== membersKey) { membersKey = mKey; rebuildScene(cur.members, cur.roomTitle); lastRoomTitle = cur.roomTitle; }
-              if (cur.roomTitle !== lastRoomTitle) {
-                lastRoomTitle = cur.roomTitle;
-                try { if (decorCtl && decorCtl.updateWhiteboard) decorCtl.updateWhiteboard(cur.roomTitle); } catch { /* ignore */ }
-              }
 
               const drafts = cur.drafts || [];
               const draftIds = new Set(drafts.map((d) => d.botId));
@@ -656,7 +760,52 @@ window.__ModuleLoader__.load({
                     statusText = isShell ? '执行命令' : (act.toolName === 'read' ? '查看 ' + String(fn).slice(0, 14) : (act.toolName === 'edit' || act.toolName === 'write' ? '修改 ' + String(fn).slice(0, 14) : act.toolName));
                   } else statusText = d.text ? '正在写回复…' : '思考中…';
                 }
-                OM.animateWorkstation(w, { isWorking, isShell, isThink, statusText }, now / 1000);
+                // Animate real-proportion VRM humanoid with typing arms, head motion, blinking & expressions
+                const tSec = now / 1000;
+                const phase = (w.botId || '').split('').reduce((a, ch) => a + ch.charCodeAt(0), 0) % 100 / 100;
+                // Natural blink every ~3.4s lasting 120ms
+                const cyc = (tSec + phase * 3.4) % 3.4;
+                const blink = cyc < 0.12 ? Math.sin((cyc / 0.12) * Math.PI) : 0;
+                AE.applyTypingPose(THREE, w.vrm, typingAngles, tSec + phase * 2, isWorking, isThink, blink, isWorking && d && d.text ? (0.15 + 0.15 * Math.sin(tSec * 14)) : 0);
+                // Call vrm.update then re-lock hair spring bones so strands hang naturally instead of spring-flinging outward
+                if (w.resetHairSprings) {
+                  const origSb = w.vrm.springBoneManager;
+                  w.vrm.update(0.016);
+                  if (origSb) origSb.joints.forEach(j => { if (j.settings) { j.settings.stiffness = 300; j.settings.dragForce = 0.95; } });
+                } else {
+                  w.vrm.update(0.016);
+                }
+                if (w.resetHairSprings) w.resetHairSprings();
+                w.vrm.scene.updateMatrixWorld(true);
+
+                // Position VRM so hips sit on chair seat (station local (0, 0.45, -0.22))
+                const nb = (n) => w.vrm.humanoid.getNormalizedBoneNode(n);
+                const hipsN = nb('hips');
+                if (hipsN) {
+                  const hpW = new THREE.Vector3(); hipsN.getWorldPosition(hpW);
+                  const vpos = w.vrm.scene.position;
+                  vpos.x = w.pos.x - (hpW.x - vpos.x) * 0.25;
+                  vpos.y = 0.45 - (hpW.y - vpos.y) * 0.25;
+                  vpos.z = (w.pos.z - 0.22) - (hpW.z - vpos.z) * 0.25;
+                  // Direct exact placement so hips stay locked to chair seat
+                  w.vrm.scene.updateMatrixWorld(true);
+                  const hpW2 = new THREE.Vector3(); hipsN.getWorldPosition(hpW2);
+                  vpos.x += (w.pos.x - hpW2.x);
+                  vpos.y += (0.45 - hpW2.y);
+                  vpos.z += (w.pos.z - 0.22 - hpW2.z);
+                  w.vrm.scene.updateMatrixWorld(true);
+                }
+                if (w.headBone && w.accHolder) {
+                  const hp = new THREE.Vector3(); w.headBone.getWorldPosition(hp);
+                  w.accHolder.position.set(hp.x + w.accOffset.x, hp.y + w.accOffset.y, hp.z + w.accOffset.z);
+                }
+                if (w.badgeSprite) {
+                  w.badgeSprite.position.set(w.pos.x, 1.58, w.pos.z - 0.12);
+                  if (w.lastStatus !== statusText || w.lastActive !== isWorking) {
+                    w.badge.redraw(statusText, isWorking);
+                    w.lastStatus = statusText; w.lastActive = isWorking;
+                  }
+                }
               }
 
               for (let i = planeObjs.length - 1; i >= 0; i--) {
