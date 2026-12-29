@@ -119,7 +119,7 @@ test('complete preserves existing summary when summary omitted or empty', () => 
   assert.equal(store.get('T1').summary, 'orig');
 });
 
-test('cancel sets cancelled status and returns linked kanban card to todo', () => {
+test('cancel sets cancelled status and removes linked kanban card so it never resurfaces in todo', () => {
   const { room, store, saved, notified } = setup();
   store.create({ fromBotId: 'a', toBotId: 'b', instruction: '1', files: ['src/a.js'] });
   const sBefore = saved.length;
@@ -127,7 +127,7 @@ test('cancel sets cancelled status and returns linked kanban card to todo', () =
   const c = store.cancel('T1', 'duplicate');
   assert.equal(c.status, 'cancelled');
   assert.equal(store.get('T1').status, 'cancelled');
-  assert.equal(room.tasks.find((t) => t.ticketId === 'T1').status, 'todo');
+  assert.ok(!room.tasks.some((t) => t.ticketId === 'T1'), 'cancelled ticket card removed from active board (not reset to todo)');
   assert.equal(store.findFileLock('src/a.js', 'D:\\proj'), null);
   assert.ok(saved.length > sBefore);
   assert.ok(notified.length > nBefore);
