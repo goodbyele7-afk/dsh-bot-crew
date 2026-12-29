@@ -31,7 +31,7 @@ test('client.js, http.js and index.js wire office-actions3d.js, ActionDirector, 
   assert.ok(indexSrc.includes('/vendor/office-actions3d.js'), 'index.js plugin route list includes /vendor/office-actions3d.js');
   assert.ok(client.includes('office-actions3d.js') && client.includes('OfficeActions3D'), 'client loads and uses OfficeActions3D');
   assert.ok(client.includes('createActionDirector('), 'client instantiates action director');
-  assert.ok(client.includes('applyActionPose('), 'client calls applyActionPose');
+  assert.ok(client.includes('createCharacterMotionRig(') || client.includes('applyActionPose('), 'client drives full-body motion rig');
   assert.ok(client.includes('演示互动'), 'demo interaction button present');
   assert.ok(/actionDirector\.dispose\(\)/.test(client), 'action director disposed on unmount');
   // Real event integration: only new messages trigger, old history seeded as seen

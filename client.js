@@ -648,6 +648,7 @@ window.__ModuleLoader__.load({
             loadVendorScriptOnce(`${API}/vendor/office-models3d.js`, 'OfficeModels3D', () => !!(window.OfficeModels3D && window.OfficeModels3D.buildWorkstation)),
             loadVendorScriptOnce(`${API}/vendor/office-furniture3d.js`, 'OfficeFurniture3D', () => !!(window.OfficeFurniture3D && window.OfficeFurniture3D.buildFurniture)),
             loadVendorScriptOnce(`${API}/vendor/office-actions3d.js`, 'OfficeActions3D', () => !!(window.OfficeActions3D && window.OfficeActions3D.createActionDirector)),
+            loadVendorScriptOnce(`${API}/vendor/office-motion-smoother.js`, 'OfficeMotionSmoother', () => !!(window.OfficeMotionSmoother && window.OfficeMotionSmoother.createCharacterMotionRig)),
             loadVendorScriptOnce(`${API}/vendor/gltf-loader.js`, 'GLTFLoader', () => !!(window.THREE && window.THREE.GLTFLoader)),
             loadVendorScriptOnce(`${API}/vendor/three-vrm.js`, 'THREE_VRM', () => !!window.THREE_VRM),
           ]))
@@ -660,6 +661,7 @@ window.__ModuleLoader__.load({
             const AE = window.OfficeAnimeEngine;
             const OF = window.OfficeFurniture3D;
             const OA = window.OfficeActions3D;
+            const OMS = window.OfficeMotionSmoother;
             // Preload one reference VRM to compute optimal arm pose & extract original hair texture image
             const refGltf = await loadVrmFromBuffer(THREE, baseBuffer);
             const typingAngles = AE.computeTypingArmAngles(THREE, refGltf.userData.vrm);
@@ -1069,7 +1071,7 @@ window.__ModuleLoader__.load({
               raf = requestAnimationFrame(animate);
               // Advance action director clock ALWAYS (even when tab hidden) so sessions never freeze half-walked
               const nowActSec = now / 1000;
-              const dtSec = Math.max(0.001, Math.min(0.5, nowActSec - lastActionTime));
+              const dtSec = Math.max(0.001, Math.min(1.0, nowActSec - lastActionTime));
               lastActionTime = nowActSec;
               if (actionDirector) actionDirector.update(nowActSec, dtSec);
               if (document.visibilityState === 'hidden') return;
@@ -1139,83 +1141,36 @@ window.__ModuleLoader__.load({
                     statusText = isShell ? '执行命令' : (act.toolName === 'read' ? '查看 ' + String(fn).slice(0, 14) : (act.toolName === 'edit' || act.toolName === 'write' ? '修改 ' + String(fn).slice(0, 14) : act.toolName));
                   } else statusText = d.text ? '正在写回复…' : '思考中…';
                 }
-                const actSt = actionActors.get(w.botId);
-                const seatBlend = actSt ? actSt.seatBlend : 1;
-                // Animate real-proportion VRM humanoid: seated typing pose blended with action system pose
+                const actSt = actionActors.get(w.botId) || { seatBlend: 1, gesture: 'none', expr: null };
+                const seatBlend = actSt.seatBlend !== undefined ? actSt.seatBlend : 1;
                 const tSec = now / 1000;
                 const phase = (w.botId || '').split('').reduce((a, ch) => a + ch.charCodeAt(0), 0) % 100 / 100;
                 const cyc = (tSec + phase * 3.4) % 3.4;
                 const blink = cyc < 0.12 ? Math.sin((cyc / 0.12) * Math.PI) : 0;
-                if (seatBlend > 0.02) {
-                  AE.applyTypingPose(THREE, w.vrm, typingAngles, tSec + phase * 2, isWorking, isThink, blink, isWorking && d && d.text ? (0.15 + 0.15 * Math.sin(tSec * 14)) : 0);
-                  w.vrm.update(0.016);
-                }
-                const nb = (n) => w.vrm.humanoid.getNormalizedBoneNode(n);
-                if (actSt && seatBlend < 0.999) {
-                  const isWalk = actSt.gesture === 'walk' && seatBlend < 0.05;
-                  if (isWalk) w.walkPhase = (w.walkPhase || 0) + dtSec * 9.2;
-                  // Save seated pose snapshot so we can blend legs/spine/arms between seated and standing
-                  const standRes = AE.applyActionPose(THREE, w.vrm, {
-                    seatBlend,
-                    gesture: actSt.gesture === 'walk' ? 'walk' : (seatBlend > 0.5 && actSt.gesture !== 'walk' && actSt.gesture !== 'deliverHold' && actSt.gesture !== 'deliverOut' ? actSt.gesture : actSt.gesture),
-                    walkPhase: w.walkPhase || 0,
-                    walkAmp: isWalk ? 1 : 0,
-                    holdingProp: actSt.heldItem || null,
-                    expr: actSt.expr || undefined,
-                  }, tSec, blink);
-                  if (seatBlend > 0.02) {
-                    // applyTypingPose already ran; blend arm & leg rotations from action pose onto it if partial blend
-                    // (applyActionPose already ran with seatBlend so its internal lerp already mixed legs; re-apply sitting head only when seatBlend > 0.85)
-                  }
-                } else if (actSt && actSt.gesture !== 'none') {
-                  // Ambient sitting gesture (chin rest, stretch, drink, wave, etc.)
-                  AE.applyActionPose(THREE, w.vrm, {
-                    seatBlend: 1, gesture: actSt.gesture, holdingProp: actSt.heldItem || null, expr: actSt.expr || undefined,
-                  }, tSec, blink);
-                  w.vrm.update(0.016);
-                }
+                // Base pose from calibrated typing/sitting function, then refined by high-smoothness IK motion rig
+                AE.applyTypingPose(THREE, w.vrm, typingAngles, tSec + phase * 2, isWorking, isThink, blink, isWorking && d && d.text ? (0.15 + 0.15 * Math.sin(tSec * 14)) : 0);
+                w.vrm.update(dtSec);
+                const seatW = w.group.localToWorld(w.localSeat.clone());
+                const sitHipPos = new THREE.Vector3(seatW.x, seatW.y + 0.145, seatW.z).addScaledVector(new THREE.Vector3(Math.sin(w.rotY), 0, Math.cos(w.rotY)), -0.09);
+                if (!w.motionRig) w.motionRig = OMS.createCharacterMotionRig(THREE, w.vrm, { homeRotY: w.rotY || 0 });
+                // Pass true wall-clock dt; CharacterMotionRig internally integrates at fixed 1/120s sub-steps (framerate-independent)
+                const rigDt = Math.min(0.25, Math.max(0.004, dtSec));
+                w.motionRig.update({
+                  act: actSt, hipSeated: sitHipPos, seatRotY: w.rotY || 0,
+                  dt: rigDt, timeSec: tSec, blink,
+                });
+                // Re-lock hair springs softly after bone pose settled
                 if (w.resetHairSprings) {
                   const origSb = w.vrm.springBoneManager;
-                  w.vrm.update(0.016);
-                  if (origSb) origSb.joints.forEach(j => { if (j.settings) { j.settings.stiffness = 300; j.settings.dragForce = 0.95; } });
+                  w.vrm.update(rigDt);
+                  if (origSb) origSb.joints.forEach(j => { if (j.settings) { j.settings.stiffness = 140; j.settings.dragForce = 0.96; } });
+                  w.resetHairSprings();
                 } else {
-                  w.vrm.update(0.016);
+                  w.vrm.update(rigDt);
                 }
-                if (w.resetHairSprings) w.resetHairSprings();
                 w.vrm.scene.updateMatrixWorld(true);
-
-                // Position VRM so buttocks rest ON TOP of the chair seat pad (never clipping inside cushion)
-                // Calibrated from measured mesh bounds: lowest buttocks vertex = hipsY - 0.135, lowest shoe sole = hipsY - 0.63.
-                // Choose seatY = SEAT_TOP_Y (0.52) + 0.005 so hip joint goes to seatTop + 0.14; hips sit on cushion and legs angle naturally down to floor.
-                // Also scale legs pose slightly so shoes reach floor cleanly (seat 0.52 -> sole at seatTop+0.14-0.60 = ~0.06, sole height 0.06 -> touches floor!)
-                const seatW = w.group.localToWorld(w.localSeat.clone());
-                // Effective facing rotation: blend between home rotY and action direction via sin/cos (shortest arc)
-                let effRotY = w.rotY;
-                if (actSt && actSt.faceTarget && actSt.faceTarget.rotY !== undefined && seatBlend > 0.5) {
-                  const turn = actSt.faceTarget.rotY - w.rotY;
-                  const wrapped = Math.atan2(Math.sin(turn), Math.cos(turn)) * 0.75;
-                  effRotY = w.rotY + wrapped;
-                } else if (actSt && seatBlend < 0.999) {
-                  effRotY = actSt.rotY;
-                }
-                w.vrm.scene.rotation.y = effRotY;
-                const hipsN = nb('hips');
-                if (hipsN) {
-                  w.vrm.scene.updateMatrixWorld(true);
-                  // Seated hip target = (seatW - forward*0.09, seatW.y + 0.145). Standing hip target = (actSt.x, standHipY, actSt.z).
-                  const fDir = new THREE.Vector3(Math.sin(effRotY), 0, Math.cos(effRotY));
-                  const sitHipPos = new THREE.Vector3(seatW.x, seatW.y + 0.145, seatW.z).addScaledVector(new THREE.Vector3(Math.sin(w.rotY), 0, Math.cos(w.rotY)), -0.09);
-                  let standHipY = 0.906;
-                  if (actSt && actSt.gesture === 'walk') standHipY = 0.906 - Math.abs(Math.sin((w.walkPhase || 0))) * 0.012;
-                  const actHipPos = actSt ? new THREE.Vector3(actSt.x, standHipY, actSt.z) : sitHipPos.clone();
-                  const desiredHip = sitHipPos.lerp(actHipPos, 1 - seatBlend);
-                  for (let iter = 0; iter < 3; iter++) {
-                    w.vrm.scene.updateMatrixWorld(true);
-                    const hpW = new THREE.Vector3(); hipsN.getWorldPosition(hpW);
-                    w.vrm.scene.position.add(new THREE.Vector3(desiredHip.x - hpW.x, desiredHip.y - hpW.y, desiredHip.z - hpW.z));
-                  }
-                  w.vrm.scene.updateMatrixWorld(true);
-                }
+                const nb = (n) => w.vrm.humanoid.getNormalizedBoneNode(n);
+                const effRotY = w.vrm.scene.rotation.y;
                 if (w.headBone && w.accHolder) {
                   const hp = new THREE.Vector3(); w.headBone.getWorldPosition(hp);
                   const qOff = new THREE.Vector3(w.accOffset.x, w.accOffset.y, w.accOffset.z).applyAxisAngle(new THREE.Vector3(0, 1, 0), effRotY);
