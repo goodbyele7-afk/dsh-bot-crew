@@ -1150,28 +1150,50 @@ window.__ModuleLoader__.load({
                 const phase = (w.botId || '').split('').reduce((a, ch) => a + ch.charCodeAt(0), 0) % 100 / 100;
                 const cyc = (tSec + phase * 3.4) % 3.4;
                 const blink = cyc < 0.12 ? Math.sin((cyc / 0.12) * Math.PI) : 0;
-                // Base pose from calibrated typing/sitting function, then refined by high-smoothness IK motion rig
-                AE.applyTypingPose(THREE, w.vrm, typingAngles, tSec + phase * 2, isWorking, isThink, blink, isWorking && d && d.text ? (0.15 + 0.15 * Math.sin(tSec * 14)) : 0);
-                w.vrm.update(dtSec);
                 const seatW = w.group.localToWorld(w.localSeat.clone());
                 const sitHipPos = new THREE.Vector3(seatW.x, seatW.y + 0.145, seatW.z).addScaledVector(new THREE.Vector3(Math.sin(w.rotY), 0, Math.cos(w.rotY)), -0.09);
-                if (!w.motionRig) w.motionRig = OMS.createCharacterMotionRig(THREE, w.vrm, { homeRotY: w.rotY || 0 });
-                // Pass true wall-clock dt; CharacterMotionRig internally integrates at fixed 1/120s sub-steps (framerate-independent)
-                const rigDt = Math.min(0.25, Math.max(0.004, dtSec));
-                w.motionRig.update({
+                if (!w.motionRig) {
+                  w.motionRig = OMS.createCharacterMotionRig(THREE, w.vrm, { homeRotY: w.rotY || 0 });
+                  // Per-bot staggered idle schedule: each bot cycles its own favorite idle styles at different intervals
+                  w.idleSchedule = { nextSwitchAt: tSec + phase * 6 + 3, currentStyle: ['relaxedHands', 'lookAround', 'leanBack', 'chinThink'][Math.floor(phase * 4) % 4], startedAt: tSec, duration: 9 + phase * 6 };
+                }
+                const sc = w.idleSchedule;
+                // Advance client-side idle rotation (smooth 4-14s per idle pose so no constant twitchy switching)
+                if (!isWorking && actSt.gesture === 'none' && actSt.state === 'idleSeated') {
+                  if (tSec >= sc.nextSwitchAt) {
+                    const styles = ['relaxedHands', 'lookAround', 'chinThink', 'fingerTap', 'coffeeSip', 'leanBack', 'stretchSoft'].filter((s) => s !== sc.currentStyle);
+                    sc.currentStyle = styles[Math.floor(Math.random() * styles.length)];
+                    sc.startedAt = tSec;
+                    sc.duration = sc.currentStyle === 'coffeeSip' ? 7.5 : (sc.currentStyle === 'chinThink' ? 10 : 8 + Math.random() * 5);
+                    sc.nextSwitchAt = tSec + sc.duration + 2.5; // 2.5s rest gap between gestures
+                  }
+                } else if (isWorking || actSt.gesture !== 'none') {
+                  // Hold current idle style for later without advancing cycle
+                  sc.startedAt = tSec - (sc.duration * 0.4);
+                  sc.nextSwitchAt = tSec + 5 + Math.random() * 5;
+                }
+                const idleDur = Math.max(2, sc.duration || 9);
+                const idlePhase = Math.min(1, Math.max(0, (tSec - sc.startedAt) / idleDur));
+
+                const rigDt = Math.min(0.2, Math.max(0.004, dtSec));
+                const rigOut = w.motionRig.update({
                   act: actSt, hipSeated: sitHipPos, seatRotY: w.rotY || 0,
-                  dt: rigDt, timeSec: tSec, blink,
+                  dt: rigDt, timeSec: tSec, blink, isWorking, isThink,
+                  talkOpen: isWorking && d && d.text ? (0.12 + 0.12 * Math.sin(tSec * 12)) : 0,
+                  idleStyle: sc.currentStyle, idlePhase,
                 });
-                // Re-lock hair springs softly after bone pose settled
+
+                // SINGLE vrm.update call per frame (hair springs + humanoid solved ONCE, zero competing updates)
                 if (w.resetHairSprings) {
-                  const origSb = w.vrm.springBoneManager;
                   w.vrm.update(rigDt);
-                  if (origSb) origSb.joints.forEach(j => { if (j.settings) { j.settings.stiffness = 140; j.settings.dragForce = 0.96; } });
+                  const sbM = w.vrm.springBoneManager;
+                  if (sbM) sbM.joints.forEach((j) => { if (j.settings) { j.settings.stiffness = 90; j.settings.dragForce = 0.94; } });
                   w.resetHairSprings();
+                  w.vrm.scene.updateMatrixWorld(true);
                 } else {
                   w.vrm.update(rigDt);
+                  w.vrm.scene.updateMatrixWorld(true);
                 }
-                w.vrm.scene.updateMatrixWorld(true);
                 const nb = (n) => w.vrm.humanoid.getNormalizedBoneNode(n);
                 const effRotY = w.vrm.scene.rotation.y;
                 if (w.headBone && w.accHolder) {
@@ -1180,7 +1202,7 @@ window.__ModuleLoader__.load({
                   w.accHolder.position.set(hp.x + qOff.x, hp.y + qOff.y, hp.z + qOff.z);
                 }
                 // Held prop attached to hand bone (folder in left hand, mug/paper in right hand)
-                const wantProp = actSt ? actSt.heldItem : null;
+                const wantProp = (actSt && actSt.heldItem) || ((sc.currentStyle === 'coffeeSip' && !isWorking && actSt.gesture === 'none' && actSt.state === 'idleSeated' && rigOut.mugLift > 0.55) ? 'mug' : null);
                 if (wantProp !== w.handPropKind) {
                   if (w.handPropMesh) { scene.remove(w.handPropMesh); disposeObject3D(w.handPropMesh); w.handPropMesh = null; }
                   w.handPropKind = wantProp;
